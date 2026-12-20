@@ -19,6 +19,7 @@ class Addon(val descriptor: JSONObject) {
     private val manifest: JSONObject = descriptor.optJSONObject("manifest") ?: JSONObject()
     val id: String = manifest.optString("id")
     val name: String = manifest.optString("name")
+    val logo: String? = manifest.optString("logo").takeIf { it.isNotEmpty() }
     val transportUrl: String = descriptor.optString("transportUrl")
     /** Stremio's built-ins (Cinemeta, Local Files), which every account already has. */
     val official = descriptor.optJSONObject("flags")?.optBoolean("official") == true
@@ -123,14 +124,25 @@ class Addon(val descriptor: JSONObject) {
                     c.optJSONArray("extra").objects().none { it.optBoolean("isRequired") && it.optString("name") != "search" }
             }
             .distinctBy { it.optString("type") to it.optString("id") }
-        val deadline = System.currentTimeMillis() + 5_000
+        val deadline = System.currentTimeMillis() + 15_000
         fun fetch(c: JSONObject): List<Meta> {
             val path = url(arrayOf("catalog", c.getString("type"), c.getString("id"))).removeSuffix(".json")
-            val searchUrl = "$path/search=${Uri.encode(query)}.json"
-            val answer = JSONObject(Http.get(searchUrl, timeoutMs = 5_000, strict = true))
-            // Translation waits at most 1.5 s, and never past the search's own deadline: English results beat none.
+            val allItems = mutableListOf<org.json.JSONObject>()
+            var skip = 0
+            val pageSize = 20
+            while (System.currentTimeMillis() < deadline - 500) {
+                val skipSuffix = if (skip > 0) "&skip=$skip" else ""
+                val searchUrl = "$path/search=${Uri.encode(query)}$skipSuffix.json"
+                val page = runCatching {
+                    JSONObject(Http.get(searchUrl, timeoutMs = 5_000, strict = true))
+                        .getJSONArray("metas").objects()
+                }.getOrDefault(emptyList())
+                allItems.addAll(page)
+                if (page.size < pageSize) break
+                skip += pageSize
+            }
             val budget = minOf(1_500L, deadline - System.currentTimeMillis() - 300).coerceAtLeast(0)
-            return answer.getJSONArray("metas").objects().inLanguage(budgetMs = budget).metas()
+            return allItems.inLanguage(budgetMs = budget).metas()
         }
         val completion = ExecutorCompletionService<Pair<Int, Result<List<Meta>>>>(catalogSearchPool)
         val pending = catalogs.mapIndexed { index, catalog -> completion.submit { index to runCatching { fetch(catalog) } } }
@@ -222,7 +234,7 @@ class Addon(val descriptor: JSONObject) {
 
     private companion object {
         val catalogSearchPool by lazy { Images.newestFirst(8) } // lazy: unit tests make Addons without Android
-        const val STREAM_WAIT = 45_000 // ms
+        const val STREAM_WAIT = 20_000 // ms
     }
 }
 
@@ -239,10 +251,13 @@ fun List<Addon>.meta(type: String, id: String, together: Boolean = false, report
     val answers = if (!together || serving.size < 2) serving.asSequence().map(::ask)
         else serving.map { a -> metaPool.submit<Result<Meta?>> { ask(a) } }.asSequence().map { it.get() }
     var failure: Throwable? = null
+    var result: Meta? = null
     for (answer in answers) {
-        answer.getOrNull()?.let { return it }
+        val m = answer.getOrNull()
+        if (m != null) { if (result == null) result = m; val r = result!!; if (m.year != null && r.year == null) r.year = m.year; if (r.year != null) return r }
         if (failure == null) failure = answer.exceptionOrNull()
     }
+    result?.let { return it }
     if (reportFailure) failure?.let { throw it }
     return null
 }
@@ -266,7 +281,7 @@ class Meta(json: JSONObject) {
     /** "poster" (the default), "square" or "landscape": live channels send their logo as a square or wide picture. */
     val posterShape = json.text("posterShape")
     val description = json.text("description")
-    val year = json.text("releaseInfo")?.trimEnd('–', '-', ' ') // "2026–" (still running) reads as 2026 everywhere
+    var year = json.text("releaseInfo")?.trimEnd('\u2014', '-', ' ') // "2026–" (still running) reads as 2026 everywhere
     val runtime = json.text("runtime")?.let(::runtime)
     val rating = json.text("imdbRating")
     /** Content rating (PG-13, TV-MA) when the meta add-on sends one; otherwise IMDb fills it in on the title page. */
@@ -423,8 +438,7 @@ class Stream(
      * The addon's name for it on one line: "Torrentio (2160p)" becomes "Torrentio  ·  2160p". A debrid tag ("[RD+]")
      * becomes the service's name at the end, as the player shows it: "Torrentio  ·  2160p  ·  Real-Debrid".
      */
-    val label get() = title.lines().joinToString(" ") { it.trim() }.replace(debridTag, "").trim()
-        .replace(Regex("\\s*\\((.+?)\\)\\s*$"), "  ·  $1") + (debrid?.let { "  ·  ${it.name}" } ?: "")
+    val label get() = if (height > 0) "${height}p" else title.lines().first().trim().replace(debridTag, "").trim()
 
     /** The debrid service it comes through, null for a direct link. */
     val debrid: Debrid? = if (torrent == null) debridOf(title, url) else null
@@ -566,7 +580,9 @@ internal fun audioLanguagesIn(text: String): Set<String> {
             i += 2
         } else i++
     }
-    Regex("[a-z]+").findAll(text.lowercase()).forEach { m -> languageWords[m.value]?.let(found::add) }
+    val normalized = java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD)
+        .replace(Regex("[^\\p{ASCII}]"), "")
+    Regex("[a-z]+").findAll(normalized).forEach { m -> languageWords[m.value]?.let(found::add) }
     return found
 }
 
@@ -604,7 +620,7 @@ private val flagLanguages = mapOf("gb" to "en", "us" to "en", "au" to "en", "it"
 // are left out.
 private val languageWords = mapOf("english" to "en", "eng" to "en", "hindi" to "hi", "hin" to "hi", "italian" to "it",
     "ita" to "it", "spanish" to "es", "spa" to "es", "esp" to "es", "latino" to "es", "castellano" to "es",
-    "french" to "fr", "fre" to "fr", "fra" to "fr", "vff" to "fr", "truefrench" to "fr", "german" to "de", "ger" to "de",
+    "french" to "fr", "fre" to "fr", "fra" to "fr", "vff" to "fr", "truefrench" to "fr", "francais" to "fr", "german" to "de", "ger" to "de",
     "deu" to "de", "portuguese" to "pt", "russian" to "ru", "rus" to "ru", "japanese" to "ja", "jpn" to "ja",
     "korean" to "ko", "kor" to "ko", "chinese" to "zh", "mandarin" to "zh", "cantonese" to "zh", "dutch" to "nl",
     // Dutch releases: "NL Gesproken", "100%NL", "NLD", Flemish ("Vlaams"); "NL subs" is taken out first.
@@ -618,7 +634,7 @@ private val languageWords = mapOf("english" to "en", "eng" to "en", "hindi" to "
 /** A debrid service ([short] as add-ons tag it, "RD"); [cached]: ready to start at once, null when the add-on doesn't say. */
 class Debrid(val name: String, val short: String, val cached: Boolean?) {
     /** The source list's tag: "RD ⚡" when cached (starts at once), "RD ⏳" when the service must download it first. */
-    val tag get() = when (cached) { true -> "$short ⚡"; false -> "$short ⏳"; null -> short }
+    val tag get() = when (cached) { true -> "$short +"; false -> short; else -> short }
 }
 
 private val sizeText = Regex("(\\d+(?:[.,]\\d+)?)\\s*(GB|GiB|MB|MiB)\\b(?!/)", RegexOption.IGNORE_CASE)
@@ -811,4 +827,10 @@ internal fun imdbTrailerStreams(imdbId: String): List<Stream> {
         parseImdbTrailerStreams(JSONObject(raw)).also { imdbTrailerCache[imdbId] = it }
     }.getOrDefault(emptyList())
 }
+
+
+
+
+
+
 

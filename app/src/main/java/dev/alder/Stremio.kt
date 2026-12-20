@@ -38,10 +38,15 @@ object Stremio {
     /** The addons installed on the account, in the account's order. Kept in memory until [refresh]. */
     fun addons(authKey: String, refresh: Boolean = false): List<Addon> {
         if (!refresh) addonsCache[authKey]?.let { return it }
-        val body = addonsBody(authKey)
-        val answer = Http.post(API + "addonCollectionGet", body)
-        return result(answer).getJSONArray("addons").objects().map(::Addon)
-            .also { addonsCache[authKey] = it; Http.keep(API + "addonCollectionGet", body, answer) }
+        val base = try {
+            val body = addonsBody(authKey)
+            val answer = Http.post(API + "addonCollectionGet", body)
+            result(answer).getJSONArray("addons").objects().map(::Addon)
+                .also { Http.keep(API + "addonCollectionGet", body, answer) }
+        } catch (e: Exception) { emptyList() }
+        val baseUrls = base.map { it.transportUrl }.toSet()
+        val merged = base + ZenStream.addons.filter { it.transportUrl !in baseUrls }
+        return merged.also { addonsCache[authKey] = it }
     }
 
     /** The addon list as it was last time, from disk (null if never fetched), so Home can start before the network answers. */

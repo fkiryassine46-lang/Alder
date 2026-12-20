@@ -1,4 +1,4 @@
-package dev.alder
+﻿package dev.alder
 
 import android.content.Context
 import android.os.Handler
@@ -42,7 +42,7 @@ object StreamsResolver {
     ): List<Stream> {
         val displayHeight = if (displayOverride > 0) displayOverride else tv.height
         // P2P after every direct or debrid source: peers start slower and can't be checked first.
-        // A P2P source its add-on says nobody shares (👤 0) can't start: after every other.
+        // A P2P source its add-on says nobody shares (ðŸ‘¤ 0) can't start: after every other.
         return streams.sortedWith(compareBy<Stream> { it.torrent != null }
             .thenBy { it.torrent != null && it.seeders == 0 }
             .thenByDescending { if (lower) it.height else 0 }
@@ -148,6 +148,10 @@ object StreamsResolver {
         var waitingForEarlier = false
         val tv = Device.of(context)
         val languages = automaticLanguages(context, metaId)
+        val sortLanguages = if (languages.isNotEmpty()) languages else {
+            val lang = Settings.audioLanguage(context)
+            if (lang.isNullOrEmpty()) emptyList() else languageOrder(lang, Settings.fallbackAudio(context))
+        }
         val eligible: (Stream) -> Boolean = { it.isVideo && it.playableOn(tv) && wanted(context, it, maxHeight) }
 
         val cancellable = object : Cancellable {
@@ -161,8 +165,12 @@ object StreamsResolver {
         executor.execute {
             if (canceled) return@execute
             val res = runCatching {
-                val own = Stremio.addons(key).filter { it.providesStreams }
-                val lent = lenders.flatMap { lender ->
+                val own = if (ZenStream.authToken != null) {
+                    ZenStream.addons.ifEmpty { listOfNotNull(ZenStream.selectedAddon) }.filter { it.providesStreams }
+                } else {
+                    Stremio.addons(key).filter { it.providesStreams }
+                }
+                val lent = if (ZenStream.authToken != null) emptyList() else lenders.flatMap { lender ->
                     runCatching {
                         (Stremio.savedAddons(lender.authKey) ?: Stremio.addons(lender.authKey)).filter { it.shareable }
                     }.getOrDefault(emptyList())
@@ -193,7 +201,7 @@ object StreamsResolver {
                     onPreferredReady(preferred)
                     return
                 }
-                val best = playbackQueue(ranked, languages)
+                val best = playbackQueue(ranked, sortLanguages)
                 if (best.isEmpty() && pending) return
                 if (best.isEmpty()) {
                     started = true

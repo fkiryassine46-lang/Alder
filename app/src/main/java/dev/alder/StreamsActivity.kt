@@ -1,4 +1,4 @@
-package dev.alder
+﻿package dev.alder
 
 import android.content.Intent
 import android.graphics.Color
@@ -33,6 +33,7 @@ class StreamsActivity : Screen() {
     private var audio: String? = null
     private var audioOpened = false // the first list opens on the profile's language (Dubbed releases: My language first)
     private var stopped = false
+    private var upcomingDate: String? = null
 
     override fun onStart() {
         super.onStart()
@@ -50,6 +51,7 @@ class StreamsActivity : Screen() {
         val type = intent.getStringExtra("type") ?: "movie"
         val videoId = intent.getStringExtra("videoId")!!
         val languages = StreamsResolver.automaticLanguages(this, intent.getStringExtra("id"))
+        val metaId = intent.getStringExtra("id").orEmpty()
         if (!pick && languages.isNotEmpty()) {
             // The ordered retry queue stays in the player so large add-on lists never go through an Intent.
             startActivity(Intent(this, PlayerActivity::class.java).putExtras(intent).apply { removeExtra("sources") })
@@ -93,6 +95,9 @@ class StreamsActivity : Screen() {
             isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; visibility = View.GONE
         }
         val rows = column(Gravity.START)
+        if (metaId.startsWith("tt")) background({ Tmdb.releaseDate(metaId, type) }) { result ->
+            upcomingDate = result.getOrNull()
+        }
         val playbackMessage = intent.getStringExtra("message")
         val status = text(playbackMessage ?: getString(R.string.finding_sources), BODY, color = TEXT_2).onArt()
         rows.addView(status, LinearLayout.LayoutParams(-1, -2).apply { marginStart = dp(12); topMargin = dp(12) })
@@ -108,7 +113,7 @@ class StreamsActivity : Screen() {
         // The focused source as its add-on wrote it: whatever the row's columns leave out is still here.
         addonText = text("", SMALL, color = TEXT_3).onArt().apply {
             maxLines = 2; ellipsize = TextUtils.TruncateAt.END
-            if (asAddonWrites) visibility = View.GONE // each row says it already
+            visibility = View.GONE // each row says it already
         }
         val help = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -146,7 +151,7 @@ class StreamsActivity : Screen() {
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(16), dp(14), dp(16), dp(14))
-                background = glassOver(this, 14, 0.18f)
+                background = glassOver(this, 14, 0.32f)
                 addView(header, LinearLayout.LayoutParams(-1, dp(58)))
                 addView(View(context).apply { setBackgroundColor(GLASS_EDGE) }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(6) })
                 addView(languageStrip, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
@@ -175,8 +180,12 @@ class StreamsActivity : Screen() {
             if (focus) again.requestFocus()
         }
         background({
-            val own = Stremio.addons(key).filter { it.providesStreams }
-            val lentAnswers = lenders.map { lender ->
+            val own = if (ZenStream.authToken != null) {
+                ZenStream.addons.ifEmpty { listOfNotNull(ZenStream.selectedAddon) }.filter { it.providesStreams }
+            } else {
+                Stremio.addons(key).filter { it.providesStreams }
+            }
+            val lentAnswers = if (ZenStream.authToken != null) emptyList() else lenders.map { lender ->
                 runCatching { (Stremio.savedAddons(lender.authKey) ?: Stremio.addons(lender.authKey)).filter { it.shareable } }
             }
             lenderFailure = lentAnswers.firstNotNullOfOrNull { it.exceptionOrNull() }?.let(::failureOf)
@@ -187,7 +196,11 @@ class StreamsActivity : Screen() {
                 (own.any { !it.official } || lent.isNotEmpty())
         }) { result ->
             val (addons, anyStreams) = result.getOrElse {
-                status.text = failureMessage(R.string.streams_load_failed, failureOf(it), source = "Stremio", advice = false)
+                val failure = failureOf(it)
+                // Pour les users ZenStream, SIGN_IN vient de Stremio — message non pertinent.
+                if (ZenStream.authToken == null || failure != Failure.SIGN_IN) {
+                    status.text = failureMessage(R.string.streams_load_failed, failure, source = "Stremio", advice = false)
+                }
                 return@background tryAgain()
             }
             if (addons.isEmpty()) {
@@ -239,18 +252,10 @@ class StreamsActivity : Screen() {
                     // under the list, or the viewer only sees that those add-ons are missing.
                     hiddenSourceReasons(names, failures, torrents, sourceWords)
                 }
-                reasons.forEach { line ->
-                    rows.addView(text(line, SMALL, color = TEXT_2).onArt().apply { setPadding(dp(12), dp(8), dp(12), 0) },
-                        LinearLayout.LayoutParams(-1, -2))
-                }
-                // The first add-on a phone can fix: it found only torrents (no debrid service yet) or refused its key.
-                addons.indices.firstOrNull { i ->
-                    addons[i].configureUrl != null && (failures[i]?.let(::refusedKey) ?: (torrents[i] > 0))
-                }?.let { i -> setupCode(addons[i], torrentsOnly = failures[i] == null)?.let { rows.addView(it, LinearLayout.LayoutParams(-1, -2)) } }
                 if (shown.isEmpty()) tryAgain(focusList)
                 else if (focusList) rows.getChildAt(if (message == null) 0 else 1).requestFocus()
             }
-            fun showList() {
+            fun showList(focusFirst: Boolean = !listed) {
                 listed = true
                 val available = addons.flatMapIndexed { i, addon -> answers[i].orEmpty()
                     .filter { it.isVideo && it.playableOn(tv) }.map { it to addon.name } }
@@ -259,7 +264,7 @@ class StreamsActivity : Screen() {
                 eligible = ranked.filter(::wanted)
                 ordered = eligible + ranked.filterNot(::wanted)
                 showLanguages(ordered) { drawRows(focusList = false) }
-                drawRows(focusList = true)
+                drawRows(focusList = focusFirst)
             }
 
             // Keep add-on order when earlier ones answer promptly; after 800 ms, a playable later answer can start.
@@ -291,6 +296,8 @@ class StreamsActivity : Screen() {
                             waitingForEarlier = true
                             main.postDelayed({ tryStart(allowGaps = true) }, 800)
                         }
+                    } else if (pick && answers.any { it != null }) {
+                        showList()
                     }
                 }
             }
@@ -304,7 +311,7 @@ class StreamsActivity : Screen() {
     private fun showLanguages(streams: List<Stream>, redraw: () -> Unit) {
         val hasEnglish = streams.any { it.audioLanguages.isEmpty() || it.multiAudio }
         val mine = Languages.base(Settings.preferredAudio(this, intent.getStringExtra("id")))
-        val codes = (streams.flatMap { it.audioLanguages } + listOfNotNull("en".takeIf { hasEnglish })).distinct()
+        val codes = (streams.flatMap { if (it.multiAudio) listOfNotNull(it.audioLanguages.firstOrNull()) else it.audioLanguages } + listOfNotNull("en".takeIf { hasEnglish })).distinct()
             .sortedWith(compareBy({ it != mine }, { it != "en" }, ::languageName))
         if (!audioOpened) {
             audioOpened = true
@@ -441,7 +448,7 @@ class StreamsActivity : Screen() {
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(if (best) 190 else 215)
         }, wrap().apply { marginEnd = dp(6) })
         // The debrid service first ("RD ⚡": cached on Real-Debrid, starts at once), then the release's own tags.
-        val sourceTag = if (s.torrent != null) getString(R.string.streams_tag_p2p) else s.debrid?.tag
+        val sourceTag = if (s.torrent != null) getString(R.string.streams_tag_p2p) else null
         // Release and audio are in the summary already; seeders follow P2P, as they say whether it will start.
         val shared = listOf("BluRay", "WEB", "Atmos", "TrueHD", "DTS-HD")
         val spoken = spokenTag(s)
@@ -460,14 +467,7 @@ class StreamsActivity : Screen() {
                 setPadding(dp(4), dp(1), dp(4), dp(1))
             }, wrap().apply { marginEnd = dp(5) })
         }
-        if (s.torrent != null) s.seeders?.let { n ->
-            detail.addView(text("👤 $n", SMALL, bold = true, color = TEXT_2).onArt(), wrap().apply { marginEnd = dp(6) })
-        }
-        val provider = s.title.lineSequence().firstOrNull().orEmpty().substringBefore('(')
-            .replace(Regex("^\\[[^]]+]\\s*"), "").trim().takeIf { it.isNotBlank() && !it.matches(Regex("\\d+p")) } ?: addon
-        detail.addView(text(provider, SMALL, color = TEXT_3).onArt().apply {
-            maxLines = 1; ellipsize = TextUtils.TruncateAt.END
-        }, LinearLayout.LayoutParams(0, -2, 1f))
+
     }
 
     private fun presetName(): String {
@@ -490,7 +490,11 @@ class StreamsActivity : Screen() {
         override fun torrentsOnly(names: String) = getString(R.string.no_sources_torrents, names)
         override fun linksOnly(names: String) = getString(R.string.no_sources_links, names)
         override fun unplayable(count: Int) = plural(R.plurals.no_sources_unplayable, count)
-        override fun none() = getString(R.string.no_sources_none)
+        override fun none(): String {
+            val upcoming = upcomingDate
+            return if (upcoming != null) getString(R.string.no_sources_upcoming, upcoming)
+            else getString(R.string.no_sources_none)
+        }
         override fun reason(e: Throwable) = when (val english = failureReason(e)) {
             "key or sign-in refused" -> getString(R.string.failure_refused)
             "too many requests" -> getString(R.string.failure_too_many)

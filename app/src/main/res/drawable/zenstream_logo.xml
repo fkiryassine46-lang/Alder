@@ -1,0 +1,20 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="100dp"
+    android:height="100dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+
+    <!-- Enso: open arc ~315° clockwise, solid fallback for API < 24 -->
+    <path
+        android:pathData="M 90,50 A 40,40 0 1 1 78.33,21.76"
+        android:strokeColor="#00d4c8"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"/>
+
+    <!-- Play triangle -->
+    <path
+        android:pathData="M 42,35 L 42,65 L 68,50 Z"
+        android:fillColor="#00d4c8"/>
+
+</vector>

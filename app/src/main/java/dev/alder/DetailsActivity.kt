@@ -1,4 +1,4 @@
-package dev.alder
+﻿package dev.alder
 
 import android.content.Intent
 import android.content.SharedPreferences
@@ -64,7 +64,7 @@ internal fun isEpisodeAired(released: String?, now: Long = System.currentTimeMil
     return day <= localToday || day <= utcToday
 }
 
-/** "14 Nov" for an episode that airs later, in the viewer's language; the screen puts it in "Airs …". */
+/** "14 Nov" for an episode that airs later, in the viewer's language; the screen puts it in "Airs �". */
 internal fun airDay(released: String?, locale: Locale = Locale.getDefault()): String? {
     val day = released?.take(10)?.takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) } ?: return null
     val source = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false; timeZone = TimeZone.getTimeZone("UTC") }
@@ -313,37 +313,67 @@ class DetailsActivity : Screen() {
                 }
             }
         }
-        background({
-            (Stremio.savedAddons(key) ?: Stremio.addons(key)).savedMeta(type, metaId, episodes = true) to Stremio.savedLibrary(key)?.firstOrNull { it.optString("_id") == metaId }
-        }) { result ->
-            result.getOrNull()?.let { (saved, libraryItem) ->
-                if (!itemChangedHere && item == null && libraryItem != null) {
-                    item = libraryItem
-                    if (meta != null) {
-                        if (anyOverlayOpen()) heroNeedsRefresh = true else showHero(meta)
+        // Changement 1 : pour les users ZenStream, on n'a pas de session Stremio �
+        // le savedMeta et savedLibrary Stremio sont ignor�s.
+        if (ZenStream.authToken == null) {
+            background({
+                (Stremio.savedAddons(key) ?: Stremio.addons(key)).savedMeta(type, metaId, episodes = true) to Stremio.savedLibrary(key)?.firstOrNull { it.optString("_id") == metaId }
+            }) { result ->
+                result.getOrNull()?.let { (saved, libraryItem) ->
+                    if (!itemChangedHere && item == null && libraryItem != null) {
+                        item = libraryItem
+                        if (meta != null) {
+                            if (anyOverlayOpen()) heroNeedsRefresh = true else showHero(meta)
+                        }
                     }
+                    if (meta == null) saved?.let(::show)
                 }
-                if (meta == null) saved?.let(::show)
             }
         }
-        background({ Stremio.addons(key).meta(type, metaId, together = true, reportFailure = true, episodes = true) }) { result ->
+        // Changement 2 : pour ZenStream, utiliser l'addon OmniCatalog directement ;
+        // pour Stremio, le flow normal.
+        background({
+            if (ZenStream.authToken != null) {
+                var zenMeta: Meta? = null
+                for (addon in ZenStream.addons.ifEmpty { listOfNotNull(ZenStream.selectedAddon) }) {
+                    try {
+                        zenMeta = addon.meta(type, metaId, episodes = true)
+                        if (zenMeta != null) break
+                    } catch (e: Exception) {
+                        continue
+                    }
+                }
+                zenMeta
+            } else {
+                Stremio.addons(key).meta(type, metaId, together = true, reportFailure = true, episodes = true)
+            }
+        }) { result ->
             val fresh = result.getOrNull()
             if (fresh != null) show(fresh)
             else if (meta == null) {
                 val failure = result.exceptionOrNull()?.let(::failureOf) ?: Failure.MISSING
                 FailureLog.record(FailureLog.Operation.DETAILS, failure)
-                showHero(null, failure)
+                // Changement 3 : ne pas afficher "sign in to Stremio again" pour les users ZenStream.
+                val displayFailure = if (ZenStream.authToken != null && failure == Failure.SIGN_IN) null else failure
+                showHero(null, displayFailure)
             }
         }
-        background({ Stremio.library(key, listOf(metaId)).firstOrNull() }) { result ->
-            if (!itemChangedHere && !savingEdit) {
-                val loaded = result.getOrNull()
-                if (loaded != null) item = loaded
-                if (meta != null) {
-                    if (anyOverlayOpen()) {
-                        if (loaded != null) heroNeedsRefresh = true
-                    } else {
-                        showHero(meta)
+        // Changement 4 : Stremio.library n�cessite une session Stremio � ignor� pour ZenStream.
+        if (ZenStream.authToken != null) {
+            // Charge l'�tat depuis ZenStreamLibrary (synchrone, SharedPreferences locale).
+            val inList = ZenStreamLibrary.isInList(this, metaId)
+            item = if (inList) ZenStreamLibrary.fakeItem(metaId, type, name, poster, true) else null
+        } else {
+            background({ Stremio.library(key, listOf(metaId)).firstOrNull() }) { result ->
+                if (!itemChangedHere && !savingEdit) {
+                    val loaded = result.getOrNull()
+                    if (loaded != null) item = loaded
+                    if (meta != null) {
+                        if (anyOverlayOpen()) {
+                            if (loaded != null) heroNeedsRefresh = true
+                        } else {
+                            showHero(meta)
+                        }
                     }
                 }
             }
@@ -475,8 +505,9 @@ class DetailsActivity : Screen() {
             }
             addWatch(m, stack)
         }
-        hero.addView(stack, FrameLayout.LayoutParams(dp(HERO_W), -2, Gravity.BOTTOM or Gravity.START).apply {
-            leftMargin = dp(PAD); bottomMargin = dp(92)
+        val isTablet = resources.configuration.smallestScreenWidthDp >= 600
+        hero.addView(stack, FrameLayout.LayoutParams(dp(HERO_W), -2, if (isTablet) Gravity.CENTER_VERTICAL or Gravity.START else Gravity.BOTTOM or Gravity.START).apply {
+            leftMargin = dp(PAD); if (!isTablet) bottomMargin = dp(92)
         })
         val hasEpisodes = hasEpisodes(type, m?.videos) && m?.videos?.isNotEmpty() == true
         if (hasEpisodes || ::similarOverlay.isInitialized) {
@@ -485,7 +516,7 @@ class DetailsActivity : Screen() {
                 setOnClickListener { if (hasEpisodes) showGuide() else showSimilar() }
                 rowFocus(rest = { null })
             }, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
-                leftMargin = dp(PAD); bottomMargin = dp(28)
+                leftMargin = dp(PAD); bottomMargin = dp(if (isTablet) 120 else 28)
             })
         }
         if (m != null) {
@@ -501,9 +532,10 @@ class DetailsActivity : Screen() {
 
     /** Where you are, then the main action and three small glass controls. */
     private fun addWatch(m: Meta, stack: LinearLayout) {
-        val target = playTarget(m)
+        val watchHistory = WatchHistory.getAll(this).firstOrNull { it.optString("_id") == metaId }
+        val target = playTarget(m, watchHistory)
         val episode = target?.second
-        val resumeAt = item?.let { Library.resumeAt(it, target?.first ?: metaId) } ?: 0L
+        val resumeAt = item?.let { Library.resumeAt(it, target?.first ?: metaId) }?.takeIf { it > 0L } ?: watchHistory?.optJSONObject("state")?.optLong("timeOffset", 0L)?.takeIf { it > 0L } ?: 0L
         val videos = m.videos
         val watched = Library.watched(item, videos)
         val airedVideos = videos.filter { it.season > 0 && isEpisodeAired(it.released) }
@@ -538,7 +570,7 @@ class DetailsActivity : Screen() {
             val trailer = if (hasTrailer) iconButton("", getString(R.string.action_trailer), iconRes = R.drawable.ic_trailer) { playTrailer(m) } else null
             trailerButton = trailer
             startOverButton = null
-            infoButton = iconButton("ⓘ", getString(R.string.action_more_info)) { showInfo() }
+            infoButton = iconButton("", getString(R.string.action_more_info), iconRes = R.drawable.ic_info) { showInfo() }
             listButton = buildListButton()
             buttonRow = LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL
@@ -552,7 +584,7 @@ class DetailsActivity : Screen() {
             stack.addView(buttonRow, wrap().apply { topMargin = dp(16) })
             return
         }
-        val duration = item?.optJSONObject("state")?.optLong("duration") ?: 0L
+        val duration = item?.optJSONObject("state")?.optLong("duration")?.takeIf { it > 0L } ?: watchHistory?.optJSONObject("state")?.optLong("duration") ?: 0L
         val remaining = timeLeft(duration, resumeAt)
         if (resumeAt > 0) {
             val stopped = getString(R.string.stopped_at, android.text.format.DateUtils.formatElapsedTime(resumeAt / 1000))
@@ -569,12 +601,12 @@ class DetailsActivity : Screen() {
             setOnLongClickListener { openSources(target?.first ?: metaId, startOver = false, pick = true); true }
         }
         val trailer = if (hasTrailer) iconButton("", getString(R.string.action_trailer), iconRes = R.drawable.ic_trailer) { playTrailer(m) } else null
-        val startOver = if (resumeAt > 0) iconButton("↺", getString(R.string.action_start_over)) {
+        val startOver = if (resumeAt > 0) iconButton("", getString(R.string.action_start_over), iconRes = R.drawable.ic_replay10) {
             openSources(target?.first ?: metaId, startOver = true)
         } else null
         trailerButton = trailer
         startOverButton = startOver
-        infoButton = iconButton("ⓘ", getString(R.string.action_more_info)) { showInfo(focusCast = false) }
+        infoButton = iconButton("", getString(R.string.action_more_info), iconRes = R.drawable.ic_info) { showInfo(focusCast = false) }
         listButton = buildListButton()
         buttonRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -634,7 +666,7 @@ class DetailsActivity : Screen() {
     private fun seasonName(season: Int) = if (season == 0) getString(R.string.season_specials) else getString(R.string.season_number, season)
 
     /** What Play opens: the episode Continue Watching points at, or the first episode, or the movie itself. */
-    private fun playTarget(m: Meta?): Pair<String, Video?>? {
+    private fun playTarget(m: Meta?, watchHistory: JSONObject? = null): Pair<String, Video?>? {
         val videos = m?.videos.orEmpty()
         item?.let { entry ->
             val saved = Library.savedVideoId(entry)
@@ -644,6 +676,7 @@ class DetailsActivity : Screen() {
         }
         if (videos.isEmpty()) return metaId to null
         val current = item?.optJSONObject("state")?.text("video_id")
+            ?: watchHistory?.optJSONObject("state")?.text("video_id")
         val video = videos.firstOrNull { it.id == current } ?: videos.firstOrNull { it.season > 0 } ?: videos.first()
         return video.id to video
     }
@@ -651,15 +684,27 @@ class DetailsActivity : Screen() {
     private fun buildListButton(): TextView {
         val inList = Library.inList(item)
         val desc = getString(if (inList) R.string.action_remove_from_list else R.string.action_add_to_list)
-        return iconButton(if (inList) "✓" else "+", desc, action = ::toggleList)
+        return iconButton(if (inList) "?" else "+", desc, action = ::toggleList)
     }
 
     private fun toggleList() {
+        if (ZenStream.authToken != null) {
+            val add = !Library.inList(item)
+            if (add) {
+                ZenStreamLibrary.add(this, metaId, type, meta?.name ?: name, meta?.poster ?: poster)
+            } else {
+                ZenStreamLibrary.remove(this, metaId)
+            }
+            item = ZenStreamLibrary.fakeItem(metaId, type, meta?.name ?: name, meta?.poster ?: poster, add)
+            listButton.text = if (add) "?" else "+"
+            listButton.contentDescription = getString(if (add) R.string.action_remove_from_list else R.string.action_add_to_list)
+            return
+        }
         val profile = Profiles.active(this)?.takeIf { it.authKey == key } ?: return
         val dates = Library.listDates(this, profile.id)
         val add = !Library.inList(item)
         editLibrary({ Library.setInList(it, add) }, R.string.list_update_failed, listDates = dates) {
-            listButton.text = if (add) "✓" else "+"
+            listButton.text = if (add) "?" else "+"
             val desc = getString(if (add) R.string.action_remove_from_list else R.string.action_add_to_list)
             listButton.contentDescription = desc
         }
@@ -801,7 +846,7 @@ class DetailsActivity : Screen() {
             val aired = isEpisodeAired(video.released)
             val status = when {
                 !aired -> airDay(video.released)?.let { getString(R.string.airs_on, it) }.orEmpty()
-                video.id in watched -> "✓"
+                video.id in watched -> "?"
                 else -> timeLeft(duration, resumeAt) ?: meta?.runtime.orEmpty()
             }
             val titleColor = when {
@@ -1263,7 +1308,7 @@ class DetailsActivity : Screen() {
         overlay.addView(View(this).apply {
             background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
                 intArrayOf(0xF70E0C0A.toInt(), 0xA60E0C0A.toInt(), 0x000E0C0A))
-        }, FrameLayout.LayoutParams(-1, dp(280), Gravity.BOTTOM))
+        }, FrameLayout.LayoutParams(-1, dp(if (resources.configuration.smallestScreenWidthDp >= 600) 380 else 280), Gravity.BOTTOM))
         val content = column(Gravity.START)
         val captionPill = caption("").apply {
             visibility = View.INVISIBLE
@@ -1308,13 +1353,13 @@ class DetailsActivity : Screen() {
         )
         var firstCard: View? = null
         titles.forEachIndexed { index, title ->
-            val card = MediaCardView(this, title.name, title.poster, title.background, fadeIn = false).apply {
+            val card = MediaCardView(this, title.name, title.poster, title.background, widthPx = dp(if (!IS_FIRE_TV) 220 else 150), heightPx = dp(if (!IS_FIRE_TV) 330 else 225), fadeIn = false).apply {
                 dim(true, animate = false)
                 setOnFocusChanged { has ->
                     dim(!has)
                     if (has) {
                         rail.scrollToCard(index)
-                        val yearStr = title.year?.take(4)?.let { "  ·  $it" } ?: ""
+                        val yearStr = title.year?.take(4)?.let { "  \u00B7  $it" } ?: ""
                         captionPill.text = "${title.name}$yearStr"
                         captionPill.visibility = View.VISIBLE
                     }
@@ -1329,7 +1374,7 @@ class DetailsActivity : Screen() {
             if (firstCard == null) firstCard = card
             rail.appendCard(card)
         }
-        content.addView(rail.scroller, LinearLayout.LayoutParams(-1, dp(POSTER_H) + 2 * room).apply {
+        content.addView(rail.scroller, LinearLayout.LayoutParams(-1, dp(330) + 2 * room).apply {
             leftMargin = -room
             rightMargin = -room
             topMargin = -room
@@ -1699,13 +1744,13 @@ class DetailsActivity : Screen() {
         val nextId = next ?: m?.videos?.let { vs -> vs.getOrNull(vs.indexOfFirst { it.id == videoId } + 1)?.id }
         val video = m?.videos?.firstOrNull { it.id == videoId }
         val short = label ?: video?.let { "S${it.season} E${it.episode}" }
-        val resumeAt = if (startOver) 0L else item?.let { Library.resumeAt(it, videoId) } ?: 0L
+        val resumeAt = if (startOver) 0L else item?.let { Library.resumeAt(it, videoId) }?.takeIf { it > 0L } ?: WatchHistory.getAll(this).firstOrNull { it.optString("_id") == metaId }?.optJSONObject("state")?.optLong("timeOffset", 0L)?.takeIf { it > 0L } ?: 0L
         val intent = Intent(this, StreamsActivity::class.java)
             .putExtra("type", type).putExtra("id", metaId).putExtra("name", m?.name ?: name).putExtra("poster", m?.poster ?: poster)
             .putExtra("videoId", videoId).putExtra("nextVideoId", nextId).putExtra("startOver", startOver).putExtra("pick", pick)
             .putExtra("background", m?.background)
             .putExtra("label", listOfNotNull(m?.name ?: name, short).joinToString("  ·  "))
-            // For the sources page: the title's logo, the episode's still and "S1 E3 · OutKast".
+            // For the sources page: the title's logo, the episode's still and "S1 E3 � OutKast".
             .putExtra("logo", m?.logo).putExtra("still", video?.thumbnail).putExtra("runtime", m?.runtime)
             .putExtra("blurStill", Settings.blurThumbnails(this) && video != null && video.id !in Library.watched(item, m?.videos.orEmpty()))
             .putExtra("episode", video?.let { v -> listOfNotNull("S${v.season} E${v.episode}", v.title.takeIf { it.isNotBlank() }).joinToString("  ·  ") })

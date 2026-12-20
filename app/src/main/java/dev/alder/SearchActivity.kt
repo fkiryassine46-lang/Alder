@@ -137,7 +137,7 @@ class SearchActivity : Screen() {
             textSize = BODY
             setSingleLine()
             imeOptions = EditorInfo.IME_ACTION_SEARCH
-            showSoftInputOnFocus = false
+            showSoftInputOnFocus = !packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
             background = null
             setPadding(dp(10), 0, dp(5), 0)
             setSelectAllOnFocus(false)
@@ -185,6 +185,14 @@ class SearchActivity : Screen() {
         }
         buildKeyboard()
         root.addView(keyboard, FrameLayout.LayoutParams(dp(284), dp(190)).apply { leftMargin = dp(PAD); topMargin = dp(134) })
+        if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) {
+            keyboard.visibility = View.GONE
+            field.setOnClickListener {
+                input.requestFocus()
+                (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+                    .showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+            }
+        }
 
         recentBox = column(Gravity.START).apply { clipChildren = false; clipToPadding = false }
         root.addView(recentBox, FrameLayout.LayoutParams(dp(284), -2).apply { leftMargin = dp(PAD); topMargin = dp(345) })
@@ -278,52 +286,12 @@ class SearchActivity : Screen() {
     private fun header(): View {
         val profile = Profiles.active(this)
         val bar = FrameLayout(this).apply { setPadding(dp(PAD), dp(18), dp(PAD), dp(6)) }
-        val avatar = text(profile?.name?.take(1)?.uppercase() ?: "A", SMALL, bold = true, color = TUNGSTEN).apply {
-            gravity = Gravity.CENTER
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.zenstream_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = getString(R.string.nav_profile)
-            val rest = glassOver(this, 20)
-            fun style(focused: Boolean) {
-                background = if (focused) glass(20, true) else rest
-                setTextColor(TUNGSTEN)
-                grow(focused).start()
-            }
-            style(false)
-            isFocusable = true
-            setOnFocusChangeListener { _, has -> style(has) }
-            setOnClickListener {
-                val pendingUpdate = Updates.available(this@SearchActivity)
-                val items = buildList {
-                    if (pendingUpdate != null) add(getString(R.string.menu_install_update, pendingUpdate.version))
-                    add(getString(R.string.menu_switch_profile))
-                    add(getString(R.string.menu_settings))
-                }
-                choose(profile?.name ?: getString(R.string.nav_profile), items) { picked ->
-                    if (pendingUpdate != null && picked == 0) return@choose installUpdate(pendingUpdate)
-                    val offset = if (pendingUpdate != null) picked - 1 else picked
-                    startActivity(Intent(this@SearchActivity,
-                        if (offset == 0) ProfilesActivity::class.java else SettingsActivity::class.java)
-                        .apply { if (offset == 0) {
-                            putExtra("pick", true)
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                        } })
-                }
-            }
         }
-        val dot = View(this).apply {
-            background = rounded(TUNGSTEN, 4)
-            elevation = dp(4).toFloat()
-            visibility = if (Updates.hasUpdate(this@SearchActivity)) View.VISIBLE else View.GONE
-        }
-        val avatarBox = FrameLayout(this).apply {
-            clipChildren = false
-            clipToPadding = false
-            addView(avatar, FrameLayout.LayoutParams(dp(30), dp(30)))
-            addView(dot, FrameLayout.LayoutParams(dp(8), dp(8), Gravity.TOP or Gravity.END).apply {
-                topMargin = dp(1)
-                marginEnd = dp(1)
-            })
-        }
-        bar.addView(avatarBox, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.START or Gravity.CENTER_VERTICAL))
+        bar.addView(logo, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.CENTER_VERTICAL))
         nav = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(4), dp(4), dp(4))
@@ -342,7 +310,13 @@ class SearchActivity : Screen() {
         }
         nav.addView(searchTab, LinearLayout.LayoutParams(dp(44), dp(30)))
         updateNavTabs()
-        background({ Stremio.savedAddons(authKey.orEmpty()).orEmpty().flatMap { a -> a.catalogs.map { it.type } } }) { r ->
+        background({
+            if (ZenStream.authToken != null) {
+                ZenStream.addons.ifEmpty { listOfNotNull(ZenStream.selectedAddon) }.flatMap { a -> a.catalogs.map { it.type } }
+            } else {
+                Stremio.savedAddons(authKey.orEmpty()).orEmpty().flatMap { a -> a.catalogs.map { it.type } }
+            }
+        }) { r ->
             r.getOrNull()?.takeIf { it.isNotEmpty() }?.let { catalogTypes = it; updateNavTabs() }
         }
         nav.background = glassOver(nav, 22, shade = 0.22f, keepPrevious = false)
@@ -711,7 +685,11 @@ class SearchActivity : Screen() {
         showLoading()
         if (query.isEmpty()) {
             background({
-                val addons = Stremio.savedAddons(authKey.orEmpty()).orEmpty().ifEmpty { Stremio.addons(authKey.orEmpty()) }
+                val addons = if (ZenStream.authToken != null) {
+                    ZenStream.addons.ifEmpty { listOfNotNull(ZenStream.selectedAddon) }
+                } else {
+                    Stremio.savedAddons(authKey.orEmpty()).orEmpty().ifEmpty { Stremio.addons(authKey.orEmpty()) }
+                }
                 val catalogs = addons.flatMap { it.catalogs }
                     .filter { it.type == "movie" || it.type == "series" }
                 // Popular or trending first, then any other; one that fails or comes back empty gives way to the next.
@@ -741,7 +719,13 @@ class SearchActivity : Screen() {
             }
             return
         }
-        background({ Stremio.savedAddons(authKey.orEmpty()) ?: Stremio.addons(authKey.orEmpty()) }) { loaded ->
+        background({
+            if (ZenStream.authToken != null) {
+                ZenStream.addons.ifEmpty { listOfNotNull(ZenStream.selectedAddon) }
+            } else {
+                Stremio.savedAddons(authKey.orEmpty()) ?: Stremio.addons(authKey.orEmpty())
+            }
+        }) { loaded ->
             if (token != request) return@background
             val addons = loaded.getOrElse {
                 val failure = failureOf(it)
@@ -754,13 +738,17 @@ class SearchActivity : Screen() {
             var completed = 0
             val failures = arrayOfNulls<Failure>(addons.size)
             var finished = false
+            var tmdbMetas: List<Meta> = emptyList()
             fun update(final: Boolean = false) {
                 if (token != request || finished) return
-                val found = searchAnswersInAddonOrder(answers)
+                val addonFound = searchAnswersInAddonOrder(answers)
                     .filter { it.type == "movie" || it.type == "series" }
                     .filterNot { isAddonMessage(it.name) }
                     .distinctBy { it.type to it.id }
+                val addonIds = addonFound.map { it.id }.toSet()
+                val found = (addonFound + tmdbMetas.filterNot { it.id in addonIds }).distinctBy { it.type to it.id }
                 val ranked = rankSearchTitles(found, query, rating = { it.rating?.toDoubleOrNull() }) { it.name }
+                    .sortedByDescending { it.year?.take(4)?.toIntOrNull() ?: 0 }
                 val sections = linkedMapOf(getString(R.string.tab_movies) to ranked.filter { it.type == "movie" }.take(PER_TYPE),
                     getString(R.string.tab_shows) to ranked.filter { it.type == "series" }.take(PER_TYPE)).filterValues { it.isNotEmpty() }
                 val settled = final || completed == addons.size
@@ -796,6 +784,17 @@ class SearchActivity : Screen() {
                         update()
                         if (completed == addons.size) finished = true
                     }
+                }
+            }
+            searchTasks += searchPool.submit {
+                val tmdb = runCatching { Tmdb.search(query) }.getOrDefault(emptyList())
+                main.post {
+                    if (isDestroyed || token != request) return@post
+                    tmdbMetas = tmdb
+                    val wasFinished = finished
+                    finished = false
+                    update()
+                    finished = wasFinished
                 }
             }
         }
@@ -862,7 +861,7 @@ class SearchActivity : Screen() {
             list.forEachIndexed { index, meta ->
                 rail.appendCard(card(meta, caption, rail, index, index == 0, posters))
             }
-            group.addView(rail.scroller, LinearLayout.LayoutParams(-1, dp(POSTER_H + 18)))
+            group.addView(rail.scroller, LinearLayout.LayoutParams(-1, dp(198)))
             group.addView(caption, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
             results.addView(group, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(24) })
         }
@@ -876,7 +875,7 @@ class SearchActivity : Screen() {
     }
 
     private fun card(meta: Meta, caption: TextView, rail: HorizontalCardRail, index: Int, firstInRow: Boolean, posters: MutableList<() -> Unit>): MediaCardView {
-        val card = MediaCardView(this, meta.name, meta.poster, meta.background, fadeIn = false, retryOnFailure = true).apply {
+        val card = MediaCardView(this, meta.name, meta.poster, meta.background, widthPx = dp(120), heightPx = dp(180), fadeIn = false, retryOnFailure = true).apply {
             tag = "${meta.type}:${meta.id}"
             dim(true, animate = false)
             setOnFocusChanged { has ->
@@ -968,9 +967,9 @@ class SearchActivity : Screen() {
 
     private companion object {
         const val RECENT = 4
-        const val PER_TYPE = 12
+        const val PER_TYPE = Int.MAX_VALUE
         const val TYPING_PAUSE = 500L
-        const val SEARCH_WAIT = 6000L
+        const val SEARCH_WAIT = 16_000L
         const val VOICE_REQUEST = 101
         val searchPool = Images.newestFirst(8)
     }

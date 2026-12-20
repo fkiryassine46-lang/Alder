@@ -1,4 +1,4 @@
-package dev.alder
+﻿package dev.alder
 
 import android.animation.ValueAnimator
 import android.graphics.Color
@@ -150,6 +150,7 @@ internal class MediaCardView(
     private var showing: Boolean? = null
     private var onFocusHandler: ((Boolean) -> Unit)? = null
     private var badgeView: TextView? = null
+    private var serviceBadgeView: ImageView? = null
     private var shownNewEpisodes = newEpisodes
 
     init {
@@ -228,6 +229,17 @@ internal class MediaCardView(
         view.setPadding(hPad, 0, hPad, 0)
     }
 
+    fun showServiceBadge(url: String?, round: Boolean = true) {
+        if (url == null) { serviceBadgeView?.let { removeView(it); serviceBadgeView = null }; return }
+        val sz = screen.dp(36)
+        val v = serviceBadgeView ?: ImageView(screen).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            if (round) { outlineProvider = object : ViewOutlineProvider() { override fun getOutline(view: View, ol: Outline) { ol.setRoundRect(0, 0, view.width, view.height, view.height * 0.2f) } }; clipToOutline = true }
+        }.also { serviceBadgeView = it; val idx = indexOfChild(shade).takeIf { i -> i >= 0 } ?: childCount; addView(it, idx, LayoutParams(sz, sz, Gravity.TOP or Gravity.START).apply { setMargins(screen.dp(6), screen.dp(6), 0, 0) }) }
+        Images.load(url, v, sz)
+    }
+
     /** In view or slid into a margin; the row's slide supplies the motion. */
     fun show(on: Boolean) {
         if (on == showing) return
@@ -239,7 +251,7 @@ internal class MediaCardView(
         if (dimAlpha == 0f) return
         val target = if (on) dimAlpha else 0f
         shade.animate().cancel()
-        if (animate) shade.animate().alpha(target).setDuration(Screen.FOCUS_MS).start()
+        if (animate) shade.animate().alpha(target).setDuration(if (Screen.IS_FIRE_TV) 0L else Screen.FOCUS_MS).start()
         else shade.alpha = target
     }
 
@@ -439,7 +451,7 @@ internal class HorizontalCardRail(
         val targetScroll = railTargetScroll(index, stepPx, strip.width, scroller.width)
         if (cullLeft) showVisibleCards()
         val glideTime = rowGlideDuration(held, wideMotion, ViewConfiguration.getKeyRepeatDelay().toLong())
-        anim = ValueAnimator.ofInt(startScroll, targetScroll).setDuration(glideTime).apply {
+        anim = ValueAnimator.ofInt(startScroll, targetScroll).setDuration(if (Screen.IS_FIRE_TV) 0L else glideTime).apply {
             interpolator = if (held) LinearInterpolator() else DecelerateInterpolator()
             addUpdateListener { scroller.scrollTo(it.animatedValue as Int, 0) }
             start()

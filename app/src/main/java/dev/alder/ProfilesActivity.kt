@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -17,6 +18,9 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
+import android.widget.Toast
+import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.StaggeredGridLayoutManager
 
 // Profile picker, Stremio sign-in, and setting up Watchly.
 // The app starts here; with a single profile it goes straight on to Home.
@@ -36,11 +40,27 @@ class ProfilesActivity : Screen() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (ZenStream.authToken != null && intent?.getBooleanExtra("selectCountry", false) == false) {
+            val isSignInAgain = intent?.extras?.let { it.size() > 0 } ?: false
+            if (isSignInAgain || (Profiles.active(this) != null)) {
+                finish()
+                return
+            }
+        }
         val profiles = Profiles.all(this)
         // Home found this profile signed out: straight to its sign-in, the profile and its settings kept.
         // The activity is exported, so the extra is untrusted: enter() still asks for the PIN, and a profile that
         // isn't signed out just opens.
         val again = intent.getStringExtra("signIn")?.let { id -> profiles.firstOrNull { it.id == id } }
+        if (intent.getBooleanExtra("selectCountry", false)) {
+            val token = ZenStream.authToken
+            android.util.Log.d("ZenStream", "selectCountry=true, authToken=$token")
+            val activeProfile = Profiles.active(this)
+            if (token != null && activeProfile != null) {
+                showCountryPicker(activeProfile, token)
+                return
+            }
+        }
         // Settings asks before Clear storage: any locked profile's PIN answers it. Only the result goes back, so
         // another app that sends this extra gets nothing cleared.
         if (intent.getBooleanExtra(UNLOCK, false)) {
@@ -78,12 +98,13 @@ class ProfilesActivity : Screen() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val input = nameInput
-        if (input != null && !input.hasFocus() && event.action == KeyEvent.ACTION_DOWN) {
+        if (input != null && event.action == KeyEvent.ACTION_DOWN) {
             if (event.keyCode == KeyEvent.KEYCODE_DEL) {
                 if (input.length() > 0) input.text.delete(input.length() - 1, input.length())
                 return true
             }
-            val character = event.unicodeChar.takeIf { it in 32..126 }?.toChar()
+            if ((getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).isActive(input) && (event.keyCode == KeyEvent.KEYCODE_ENTER || event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER)) return super.dispatchKeyEvent(event)
+        val character = event.unicodeChar.takeIf { it in 32..126 }?.toChar()
             if (character != null) { input.text.append(character); return true }
         }
         return super.dispatchKeyEvent(event)
@@ -295,7 +316,7 @@ class ProfilesActivity : Screen() {
                 ?.let { Profiles.update(this, p.id, name = it); showPicker() }
                 ?: run { error.text = getString(R.string.profiles_name_to_save) }
         }
-        name.setOnEditorActionListener { _, _, _ -> go(); true }
+        name.setOnEditorActionListener { _, _, event -> if (event == null) go(); true }
         save.setOnClickListener { go() }
         val copy = column(Gravity.START,
             text(getString(R.string.profiles_rename_title, p.name), SERIF_TITLE, serif = true),
@@ -306,7 +327,7 @@ class ProfilesActivity : Screen() {
             save.marginTop(7),
         ).apply { gravity = Gravity.CENTER_VERTICAL }
         val preview = column(Gravity.CENTER, avatar, previewName.marginTop(16)).apply { gravity = Gravity.CENTER }
-        setWindowed(onboardingFrame("", 0, 0, copy, preview, dp(65), 1.05f, 0.95f), onboardingBackdrop())
+        setWindowed(onboardingFrame("", 0, 0, copy, View(this), dp(0), 1f, 0f), onboardingBackdrop())
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         firstKey.requestFocus()
     }
@@ -401,18 +422,21 @@ class ProfilesActivity : Screen() {
         val previewName = text(draftName, BODY, bold = true).apply { gravity = Gravity.CENTER }
         val avatar = onboardingAvatar(draftName.firstOrNull()?.uppercase().orEmpty(), 100, draftColor)
         val error = text("", SMALL, color = TUNGSTEN)
-        val (name, keyboard, firstKey) = nameEntry(draftName) { typed ->
+        val next = onboardingButton(getString(R.string.profiles_continue))
+        val go: () -> Unit = {
+            // Captured by nameEntry's onDone key and by next/IME action below.
+            var nameText = ""
+            (nameInput?.text?.toString() ?: "").trim().takeIf { it.isNotEmpty() }
+                ?.replaceFirstChar { it.titlecase() }?.let { draftName = it; nameText = it }
+                ?: run { error.text = getString(R.string.profiles_name_to_continue) }
+            if (nameText.isNotEmpty()) showSignIn(nameText)
+        }
+        val (name, keyboard, firstKey) = nameEntry(draftName, onDone = go) { typed ->
             previewName.text = typed
             avatar.text = typed.firstOrNull()?.uppercase().orEmpty()
             error.text = ""
         }
-        val next = onboardingButton(getString(R.string.profiles_continue))
-        val go = {
-            name.text.toString().trim().takeIf { it.isNotEmpty() }?.replaceFirstChar { it.titlecase() }
-                ?.let { draftName = it; showSignIn(it) }
-                ?: run { error.text = getString(R.string.profiles_name_to_continue) }
-        }
-        name.setOnEditorActionListener { _, _, _ -> go(); true }
+        name.setOnEditorActionListener { _, _, event -> if (event == null) go(); true }
         next.setOnClickListener { go() }
         val swatches = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val marks = mutableListOf<TextView>()
@@ -449,8 +473,8 @@ class ProfilesActivity : Screen() {
             avatar,
             previewName.marginTop(16),
         ).apply { gravity = Gravity.CENTER }
-        val content = onboardingFrame(step(1, if (first) 2 else 3), 1, if (first) 2 else 3, copy, preview, dp(65), 1.05f, 0.95f)
-        setWindowed(content, onboardingBackdrop())
+        val content = onboardingFrame(step(1, if (first) 2 else 3), 1, if (first) 2 else 3, copy, View(this), dp(0), 1f, 0f)
+        setWindowed(content, posterWallBackdrop())
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         firstKey.requestFocus()
     }
@@ -459,7 +483,7 @@ class ProfilesActivity : Screen() {
      * The name box and its remote keyboard: letters, a one-shot ⇧ (on while the box is empty, so names start with a
      * capital), space, ⌫ and the system keyboard. [changed] gets the text after every edit.
      */
-    private fun nameEntry(initial: String, changed: (String) -> Unit): Triple<EditText, View, View> {
+    private fun nameEntry(initial: String, onDone: (() -> Unit)? = null, changed: (String) -> Unit): Triple<EditText, View, View> {
         val name = EditText(this).apply {
             hint = getString(R.string.profiles_your_name)
             textSize = BODY
@@ -467,12 +491,19 @@ class ProfilesActivity : Screen() {
             setHintTextColor(TEXT_3)
             setPadding(dp(14), 0, dp(14), 0)
             background = glass(8)
-            setOnFocusChangeListener { v, has -> v.background = glass(8, has) }
+            setOnFocusChangeListener { v, has ->
+                v.background = glass(8, has)
+                if (has) v.post { val imm = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager; if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) imm.showSoftInput(v, android.view.inputmethod.InputMethodManager.SHOW_FORCED) } else (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0)
+            }
             setSingleLine()
             showSoftInputOnFocus = false
             imeOptions = EditorInfo.IME_ACTION_DONE
             setText(initial)
             setSelection(initial.length)
+            setOnClickListener {
+                showSoftInputOnFocus = true
+                post { requestFocus(); val imm = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager; if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) imm.showSoftInput(this, android.view.inputmethod.InputMethodManager.SHOW_FORCED) }
+            }
         }
         nameInput = name
         val keyboard = column(Gravity.START).apply {
@@ -509,12 +540,7 @@ class ProfilesActivity : Screen() {
             key("⇧", this) { caps(!upper) }
             key(getString(R.string.search_space).uppercase(), this, 3) { name.text.append(" ") }
             key("⌫", this) { if (name.length() > 0) name.text.delete(name.length() - 1, name.length()) }
-            key("⌨", this) {
-                name.showSoftInputOnFocus = true
-                name.requestFocus()
-                name.post { (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
-                    .showSoftInput(name, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT) }
-            }
+            if (onDone != null) key("✓", this) { onDone() }
         }, LinearLayout.LayoutParams(-1, dp(KEY_H)).apply { topMargin = dp(3) })
         caps(initial.isEmpty())
         name.addTextChangedListener(object : android.text.TextWatcher {
@@ -527,105 +553,255 @@ class ProfilesActivity : Screen() {
         })
         return Triple(name, keyboard, keys.first())
     }
+    private fun numericEntry(onDone: (() -> Unit)? = null, changed: (String) -> Unit): Triple<EditText, View, View> {
+        val entry = EditText(this).apply {
+            textSize = BODY
+            setTextColor(TEXT)
+            setHintTextColor(TEXT_3)
+            setPadding(dp(14), 0, dp(14), 0)
+            background = glass(8)
+            setOnFocusChangeListener { v, has ->
+                v.background = glass(8, has)
+                if (has) v.post { val imm = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager; if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) imm.showSoftInput(v, android.view.inputmethod.InputMethodManager.SHOW_FORCED) } else (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0)
+            }
+            setSingleLine()
+            showSoftInputOnFocus = false
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setOnClickListener {
+                showSoftInputOnFocus = true
+                post { requestFocus(); val imm = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager; if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) imm.showSoftInput(this, android.view.inputmethod.InputMethodManager.SHOW_FORCED) }
+            }
+        }
+        nameInput = entry
+        val keyboard = column(Gravity.START).apply {
+            setPadding(dp(8), dp(8), dp(8), dp(8)); background = glass(10)
+        }
+        val keys = mutableListOf<TextView>()
+        fun key(label: String, row: LinearLayout, action: () -> Unit) = text(label, SMALL, color = TEXT_2).apply {
+            gravity = Gravity.CENTER
+            rowFocus(6)
+            setOnClickListener { action() }
+            row.addView(this, LinearLayout.LayoutParams(0, -1, 1f).apply {
+                if (row.childCount > 0) marginStart = dp(3)
+            })
+            keys += this
+        }
+        listOf("123", "456", "789").forEach { digits ->
+            keyboard.addView(LinearLayout(this).apply {
+                digits.forEach { d -> key(d.toString(), this) { entry.text.append(d) } }
+            }, LinearLayout.LayoutParams(-1, dp(KEY_H)).apply { if (keyboard.childCount > 0) topMargin = dp(3) })
+        }
+        keyboard.addView(LinearLayout(this).apply {
+            key("⌫", this) { if (entry.length() > 0) entry.text.delete(entry.length() - 1, entry.length()) }
+            key("0", this) { entry.text.append('0') }
+            if (onDone != null) key("✓", this) { onDone() }
+        }, LinearLayout.LayoutParams(-1, dp(KEY_H)).apply { topMargin = dp(3) })
+        entry.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                changed(s?.toString().orEmpty())
+            }
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+        return Triple(entry, keyboard, keys.first())
+    }
 
-    /** Sign-in with a code: for a new profile called [name], or for [again], a profile Stremio signed out. */
+
+    /** Sign-in screen: the user enters their 10-character ZenStream access code with the TV remote. */
     private fun showSignIn(name: String, again: Profile? = null) {
         ++pickerGeneration
         nameInput = null
         backTo = if (again != null) ::showPicker else ::showName
         signingIn = true
         val request = ++signInGeneration
-        val qr = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
-        val status = text(R.string.profiles_getting_code, SMALL, color = TEXT_2)
-        val countdown = ring(1f)
-        val codeTiles = (0 until 4).map {
-            text("–", 36f, bold = true).apply {
-                gravity = Gravity.CENTER
-                background = glass(10)
+
+        val status = text("", SMALL, color = TUNGSTEN)
+        // Mutable ref so the "✓" key (created before attemptSignIn is defined) can call it.
+        var doSubmit: (() -> Unit) = {}
+        val (codeEntry, keyboard, firstKey) = numericEntry(onDone = { doSubmit() }) { status.text = "" }
+        codeEntry.filters = arrayOf(android.text.InputFilter.LengthFilter(10))
+
+        val submit = onboardingButton(getString(R.string.profiles_continue))
+
+        fun attemptSignIn() {
+            val code = codeEntry.text.toString().trim()
+            if (code.length != 10) {
+                status.text = getString(R.string.zenstream_code_invalid)
+                return
+            }
+            status.text = getString(R.string.zenstream_signing_in)
+            submit.isEnabled = false
+            val req = request
+            background({ ZenStream.verifyCode(code) }) { result ->
+                if (req != signInGeneration) return@background
+                submit.isEnabled = true
+                val token = result.getOrNull()
+                if (token != null) {
+                    ZenStream.authToken = token
+                    getSharedPreferences("zenstream_auth", MODE_PRIVATE).edit()
+                        .putString("auth_token", token)
+                        .putString("rd_key", ZenStream.rdKey ?: "")
+                        .putString("sub_end", ZenStream.subEnd ?: "")
+                        .apply()
+                    signingIn = false
+                    signedIn(name, token, again)
+                } else {
+                    status.text = when (result.exceptionOrNull()) {
+                        is ZenStream.CodeDisabledException -> getString(R.string.zenstream_code_disabled)
+                        is ZenStream.CodeExpiredException  -> getString(R.string.zenstream_code_expired)
+                        else                               -> getString(R.string.zenstream_code_invalid)
+                    }
+                }
             }
         }
-        val codeRow = LinearLayout(this).apply {
-            codeTiles.forEach { tile -> addView(tile, LinearLayout.LayoutParams(dp(52), dp(62)).apply {
-                if (childCount > 0) marginStart = dp(7)
-            }) }
-        }
+
+        doSubmit = ::attemptSignIn
+        codeEntry.setOnEditorActionListener { _, _, event -> if (event == null) attemptSignIn(); true }
+        submit.setOnClickListener { attemptSignIn() }
+
         val back = chip(R.string.profiles_back)
-        back.setOnClickListener { waitingCode = null; if (again != null) showPicker() else showName() }
-        val left = column(Gravity.CENTER,
-            FrameLayout(this).apply {
-                setPadding(dp(18), dp(18), dp(18), dp(18))
-                background = rounded(TEXT, 12)
-                addView(qr, FrameLayout.LayoutParams(-1, -1))
-            }.apply { layoutParams = LinearLayout.LayoutParams(dp(236), dp(236)) },
-            LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                addView(onboardingAvatar(name.take(1).uppercase(), 26, again?.color ?: draftColor))
-                addView(text(name.replaceFirstChar { it.titlecase() }, BODY, bold = true).apply { setPadding(dp(8), 0, 0, 0) })
-            }.marginTop(14),
+        back.setOnClickListener { signingIn = false; if (again != null) showPicker() else showName() }
+
+        val avatar = column(Gravity.CENTER,
+            onboardingAvatar(name.take(1).uppercase(), 80, again?.color ?: draftColor),
+            text(name.replaceFirstChar { it.titlecase() }, BODY, bold = true).marginTop(14),
         ).apply {
             gravity = Gravity.CENTER
             setPadding(dp(15), dp(20), dp(15), dp(20))
             background = glass(14)
         }
+
         val steps = column(Gravity.START,
-            text(if (again != null) R.string.profiles_sign_in_again else R.string.profiles_connect, 40f, serif = true).onArt(),
-            text(getString(if (again != null) R.string.profiles_signed_out else R.string.profiles_scan, name), BODY).onArt().marginTop(10),
-            text("", BODY, color = TEXT_2).onArt().apply {
-                val line = getString(R.string.profiles_or_go_to, "link.stremio.com")
-                val at = line.indexOf("link.stremio.com")
-                text = android.text.SpannableString(line).apply {
-                    setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), at, at + 16, 0)
-                    setSpan(android.text.style.ForegroundColorSpan(TEXT), at, at + 16, 0)
-                }
-            }.marginTop(22),
-            codeRow.marginTop(8),
-            LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                addView(countdown, LinearLayout.LayoutParams(dp(20), dp(20)))
-                addView(status, wrap().apply { marginStart = dp(9) })
-            }.marginTop(17),
-            // Two people approving on one phone sign each other out: switching accounts there can end the other's sign-in.
-            text(R.string.profiles_sharing_phone, SMALL, color = TEXT_2).onArt().marginTop(24),
-            text(R.string.profiles_new_to_stremio, SMALL, color = TEXT_3).onArt().marginTop(10),
+            text(getString(R.string.profiles_connect), 40f, serif = true).onArt(),
+            text(getString(R.string.zenstream_enter_code_hint), BODY, color = TEXT_2).onArt().marginTop(10),
+            codeEntry.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(20) } },
+            keyboard.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) } },
+            status.marginTop(6),
+            submit.marginTop(10),
         ).apply { gravity = Gravity.CENTER_VERTICAL }
+
         val first = Profiles.all(this).isEmpty()
         val total = if (again != null || first) 2 else 3
-        val content = onboardingFrame(if (again != null) getString(R.string.profiles_step_sign_in) else step(2, total),
-            if (again != null) 1 else 2, total, left, steps, dp(55), 0f, 1f, dp(300))
+        val content = onboardingFrame(
+            if (again != null) getString(R.string.profiles_step_sign_in) else step(2, total),
+            if (again != null) 1 else 2, total, avatar, steps, dp(55), 0f, 1f, dp(300)
+        )
         content.addView(back, FrameLayout.LayoutParams(-2, dp(32), Gravity.BOTTOM or Gravity.START).apply {
             leftMargin = dp(PAD); bottomMargin = dp(40)
         })
-        setWindowed(content, onboardingBackdrop())
-        back.requestFocus()
+        setWindowed(content, posterWallBackdrop())
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        firstKey.requestFocus()
+    }
 
-        waitingCode = null
-        var pollFailure: Failure? = null
-        background({ Stremio.createLink() }) { result ->
-            if (!signingIn || request != signInGeneration) return@background
-            result.onSuccess { link ->
-                qr.setImageBitmap(qrBitmap(link.url, dp(200)))
-                codeTiles.forEachIndexed { i, tile -> tile.text = link.code.getOrNull(i)?.toString() ?: "" }
-                val started = SystemClock.elapsedRealtime()
-                fun tick() {
-                    if (!signingIn || request != signInGeneration || waitingCode != link.code) return
-                    val leftSeconds = ((5 * 60_000L - (SystemClock.elapsedRealtime() - started)).coerceAtLeast(0) / 1000).toInt()
-                    status.text = pollFailure?.let { failureMessage(R.string.profiles_unreachable, it, source = "Stremio", advice = false) }
-                        ?: getString(R.string.profiles_waiting, "${leftSeconds / 60}:${"%02d".format(leftSeconds % 60)}")
-                    countdown.progress = leftSeconds * 1000 / 300
-                    main.postDelayed(::tick, 1_000)
+    /** Country selection after sign-in: picks the OmniCatalog to use for content. */
+    private fun showCountryPicker(profile: Profile, token: String) {
+        ++pickerGeneration
+        backTo = { openHome(profile) }
+
+        val status = text(R.string.zenstream_loading_countries, SMALL, color = TEXT_2).apply {
+            gravity = Gravity.CENTER
+        }
+        val grid = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(PAD), 0, dp(PAD), dp(PAD))
+        }
+        val scroll = android.widget.ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            visibility = View.GONE
+            addView(grid)
+        }
+        val content = FrameLayout(this).apply {
+            addView(brand(), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
+                leftMargin = dp(PAD); topMargin = dp(31)
+            })
+            addView(text(R.string.zenstream_pick_country, 38f, serif = true).apply {
+                gravity = Gravity.CENTER
+            }, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = dp(96) })
+            addView(status, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+            addView(scroll, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(185) })
+        }
+        setWindowed(content, posterWallBackdrop())
+
+        background({ ZenStream.getCountries(token) }) { result ->
+            val countries = result.getOrElse { emptyList() }
+            if (countries.isEmpty()) {
+                status.text = getString(R.string.zenstream_country_failed)
+                return@background
+            }
+            status.visibility = View.GONE
+            countries.chunked(5).forEach { row ->
+                val rowLayout = LinearLayout(this).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    clipChildren = false; clipToPadding = false
                 }
-                waitingCode = link.code
-                tick()
-                poll(name, link.code, started, again) { failure ->
-                    if (failure != null) FailureLog.record(FailureLog.Operation.SIGN_IN, failure)
-                    else pollFailure?.let { FailureLog.record(FailureLog.Operation.SIGN_IN, it, recovered = true) }
-                    pollFailure = failure
+                row.forEach { country ->
+                    val flag = countryFlag(country["code"] ?: "")
+                    val name = country["name"] ?: ""
+                    val url  = country["omnicatalog_url"] ?: ""
+                    rowLayout.addView(countryTile(flag, name) {
+                        status.text = getString(R.string.zenstream_loading_catalog)
+                        status.visibility = View.VISIBLE
+                        scroll.visibility = View.GONE
+                        background({
+                            val omni      = ZenStream.fetchManifest(url)
+                            val cinemeta  = ZenStream.fetchManifest("https://v3-cinemeta.strem.io/manifest.json")
+                            val torrentioUrl = if (ZenStream.rdKey != null)
+                                "https://torrentio.strem.fun/realdebrid=${ZenStream.rdKey}/manifest.json"
+                            else
+                                "https://torrentio.strem.fun/manifest.json"
+                            val torrentio = ZenStream.fetchManifest(torrentioUrl)
+                            Triple(omni, cinemeta, torrentio)
+                        }) { addonResult ->
+                            val (omni, cinemeta, torrentio) = addonResult.getOrNull()
+                                ?: run {
+                                    status.text = getString(R.string.zenstream_catalog_failed)
+                                    scroll.visibility = View.VISIBLE
+                                    Toast.makeText(this, R.string.zenstream_catalog_failed, Toast.LENGTH_SHORT).show()
+                                    return@background
+                                }
+                            if (omni != null) {
+                                ZenStream.selectedAddon = omni
+                                ZenStream.tmdbRegion = country["tmdb_region"]?.takeIf { it.length == 2 }
+                                ZenStream.addons = listOfNotNull(omni, cinemeta, torrentio)
+                                openHome(profile)
+                            } else {
+                                status.text = getString(R.string.zenstream_catalog_failed)
+                                scroll.visibility = View.VISIBLE
+                                Toast.makeText(this, R.string.zenstream_catalog_failed, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }, LinearLayout.LayoutParams(dp(170), -2).apply {
+                        marginEnd = dp(14); bottomMargin = dp(10)
+                    })
                 }
-            }.onFailure {
-                val failure = failureOf(it)
-                FailureLog.record(FailureLog.Operation.SIGN_IN, failure)
-                status.text = failureMessage(R.string.profiles_unreachable, failure, source = "Stremio", advice = false)
-                main.postDelayed({ if (signingIn && request == signInGeneration) showSignIn(name, again) }, 5_000)
+                grid.addView(rowLayout, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
+            }
+            scroll.visibility = View.VISIBLE
+            (grid.getChildAt(0) as? android.view.ViewGroup)?.getChildAt(0)?.requestFocus()
+        }
+    }
+
+    private fun countryTile(flag: String, name: String, onClick: () -> Unit): View {
+        val face = text(flag, 42f).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = glass(14)
+        }
+        val label = text(name, SMALL, bold = true, color = TEXT_2).apply {
+            gravity = Gravity.CENTER
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        return column(Gravity.CENTER_HORIZONTAL, face, label.marginTop(10)).apply {
+            isFocusable = true
+            clipChildren = false
+            setOnClickListener { onClick() }
+            setOnFocusChangeListener { _, has ->
+                face.background = glass(14, has)
+                label.setTextColor(if (has) TEXT else TEXT_2)
+                animate().scaleX(if (has) 1.14f else 1f).scaleY(if (has) 1.14f else 1f).setDuration(80).start()
             }
         }
     }
@@ -640,6 +816,19 @@ class ProfilesActivity : Screen() {
             background({ Stremio.savedLibrary(profile.authKey)?.let(Library::continueWatching)?.firstOrNull()?.optString("_id") }) { result ->
                 result.getOrNull()?.let(Images::backgroundFor)?.let { url -> Images.load(url, this, resources.displayMetrics.widthPixels) }
             }
+        }
+    }
+
+    /**
+     * Full-screen diagonal poster wall used behind the name/sign-in/country screens.
+     * RecyclerView with StaggeredGridLayoutManager (4 rows, horizontal scroll) rotated -12°.
+     * Falls back to plain black when Cinemeta is unreachable.
+     */
+    private fun posterWallBackdrop(): View {
+        return ImageView(this).apply {
+            setImageResource(R.drawable.onboarding_scene)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setColorFilter(android.graphics.Color.argb(166, 14, 12, 10), android.graphics.PorterDuff.Mode.SRC_ATOP)
         }
     }
 
@@ -732,19 +921,15 @@ class ProfilesActivity : Screen() {
     private fun signedIn(name: String, key: String, again: Profile?) {
         if (again != null) {
             Profiles.signIn(this, again.id, key)
-            return openHome(Profiles.all(this).first { it.id == again.id })
+            val profile = Profiles.all(this).first { it.id == again.id }
+            showCountryPicker(profile, key)
+            return
         }
-        val others = Profiles.all(this)
         val profile = Profiles.add(this, name, key, draftColor)
-        if (others.isNotEmpty()) clearWatchNextAfterInvalidation()
+        if (Profiles.all(this).size > 1) clearWatchNextAfterInvalidation()
         draftName = ""
         draftColor = Profiles.COLORS[0]
-        // Each profile brings its own add-ons (stream add-ons are shared in Settings, never copied);
-        // the others' lists only tell where Watchly lives, so the new profile can set up its own.
-        if (others.isEmpty()) openHome(profile)
-        else background({ others.flatMap { runCatching { Stremio.addons(it.authKey) }.getOrDefault(emptyList()) } }) {
-            showWatchly(profile, it.getOrDefault(emptyList()))
-        }
+        showCountryPicker(profile, key)
     }
 
     // ---------- recommendations ----------
@@ -806,3 +991,13 @@ internal fun hasValidTitleId(intent: Intent?): Boolean =
 
 internal fun isValidTitleId(readId: () -> String?): Boolean =
     !runCatching { readId() }.getOrNull().isNullOrBlank()
+
+/** ISO 3166-1 alpha-2 code → flag emoji ("FR" → 🇫🇷). Returns 🌐 for unrecognised codes. */
+internal fun countryFlag(code: String): String {
+    if (code.length != 2) return "🌐"
+    if (code.uppercase() == "WW") return "🌍"
+    return code.uppercase().map { String(Character.toChars(0x1F1E6 + (it.code - 'A'.code))) }.joinToString("")
+}
+
+
+

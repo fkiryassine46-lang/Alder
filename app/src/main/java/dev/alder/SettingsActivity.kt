@@ -1,4 +1,4 @@
-package dev.alder
+﻿package dev.alder
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -25,7 +25,7 @@ object Settings {
     fun appLanguage(c: Context): String =
         if (android.os.Build.VERSION.SDK_INT >= 33) // the system keeps it, and its own per-app language page can change it
             c.getSystemService(android.app.LocaleManager::class.java)?.applicationLocales?.takeIf { !it.isEmpty }?.get(0)?.toLanguageTag().orEmpty()
-        else prefs(c).getString("appLanguage", "").orEmpty()
+        else prefs(c).getString("appLanguage", "fr").orEmpty()
     fun setAppLanguage(c: Context, tag: String) {
         prefs(c).edit().putString("appLanguage", tag).apply()
         // Android 13 and later keep the choice themselves, so their own per-app language page shows it too.
@@ -33,17 +33,46 @@ object Settings {
             if (tag.isEmpty()) android.os.LocaleList.getEmptyLocaleList() else android.os.LocaleList.forLanguageTags(tag)
     }
     fun maxHeight(c: Context) = prefs(c).getInt("maxHeight", 0) // 0: no limit
-    fun displayHeight(c: Context) = prefs(c).getInt("displayHeight", 0) // 0: auto
+    fun displayHeight(c: Context) = prefs(c).getInt("displayHeight", 2160) // 0: auto
     fun maxSizeGb(c: Context) = prefs(c).getInt("maxSizeGb", 0) // 0: no limit
+    fun applyDefaultsIfNeeded(c: Context) {
+        if (prefs(c).getBoolean("defaultsApplied_v1", false)) return
+        val p = prefs(c); p.edit().apply {
+            if (!p.contains("uiScale")) putInt("uiScale", 80)
+            if (!p.contains("theme_accent")) putString("theme_accent", "blue")
+            if (!p.contains("subBackground")) putBoolean("subBackground", false)
+            if (!p.contains("subSize")) putInt("subSize", 80)
+            if (!p.contains("alwaysList")) putBoolean("alwaysList", true)
+            if (!p.contains("displayHeight")) putInt("displayHeight", 2160)
+            if (!p.contains("hdrPref")) putString("hdrPref", "dv")
+            if (!p.contains("appLanguage")) putString("appLanguage", "fr")
+            val slKey = profileKey(c, "subLang"); if (!p.contains(slKey)) putString(slKey, "ar")
+            val rlKey = profileKey(c, "release"); if (!p.contains(rlKey)) putString(rlKey, "remux")
+            val alKey = profileKey(c, "audioLang"); if (!p.contains(alKey)) putString(alKey, "fr")
+            val spKey = profileKey(c, "subPref"); if (!p.contains(spKey)) putString(spKey, "on")
+            if (!p.contains("subLang")) putString("subLang", "ar")
+            if (!p.contains("audioLang")) putString("audioLang", "fr")
+            putBoolean("defaultsApplied_v1", true)
+        }.apply()
+    }
+
+    fun applyLanguageDefaultIfNeeded(c: Context) {
+        if (android.os.Build.VERSION.SDK_INT < 33) return
+        val locMgr = c.getSystemService(android.app.LocaleManager::class.java) ?: return
+        if (!locMgr.applicationLocales.isEmpty) return
+        if (!prefs(c).getBoolean("defaultsApplied_v1", false)) return
+        setAppLanguage(c, "fr")
+    }
+
     /** "": as the addon orders them, "dv" or "hdr10": that first, "off": plain releases only. */
     fun hdrPref(c: Context): String {
         val p = prefs(c)
-        if (!p.contains("hdrPref")) p.edit().putString("hdrPref", if (p.getBoolean("hdr", true)) "" else "off").remove("hdr").apply() // was On/Off
+        if (!p.contains("hdrPref")) p.edit().putString("hdrPref", if (!p.contains("hdr")) "dv" else if (p.getBoolean("hdr", true)) "" else "off").remove("hdr").apply() // was On/Off
         return p.getString("hdrPref", "").orEmpty()
     }
     fun hdr(c: Context) = hdrPref(c) != "off"
     /** "": no preference, "remux", "encode" (smaller BluRay and web encodes) or "web". */
-    fun release(c: Context) = prefs(c).getString(profileKey(c, "release"), "").orEmpty()
+    fun release(c: Context) = prefs(c).getString(profileKey(c, "release"), "remux").orEmpty()
     /** "": no preference, "original": dubs last, "mine": the audio language first. */
     fun dub(c: Context) = prefs(c).getString(profileKey(c, "dub"), "").orEmpty()
     fun profileKey(c: Context, key: String) = "$key@${Profiles.active(c)?.id}"
@@ -66,7 +95,7 @@ object Settings {
         current.remove(rowTitle)
         prefs(c).edit().putStringSet(profileKey(c, "hiddenRows"), current).apply()
     }
-    fun startTab(c: Context) = prefs(c).getString(profileKey(c, "startTab"), "home").orEmpty()
+    fun startTab(c: Context) = prefs(c).getString(profileKey(c, "startTab"), "movies").orEmpty()
     /** Whether a tab after Home shows in the top bar, by its id in [tabsFor]; hiding an add-on's tab keeps the add-on. */
     fun tabShown(c: Context, id: String) = prefs(c).getBoolean(profileKey(c, tabKey(id)), true)
     fun setTabShown(c: Context, id: String, shown: Boolean) = prefs(c).edit().putBoolean(profileKey(c, tabKey(id)), shown).apply()
@@ -127,17 +156,34 @@ object Settings {
         video?.let { json.put("subtitleVideo", it).put("subtitle", subtitle.orEmpty()) }
         prefs(c).edit().putString(key, json.toString()).apply()
     }
-    fun alwaysList(c: Context) = prefs(c).getBoolean("alwaysList", false)
+    fun alwaysList(c: Context) = prefs(c).getBoolean("alwaysList", true)
     /** Settings › Source list: true shows each source as its add-on wrote it, in a wider list. */
     fun addonText(c: Context) = prefs(c).getBoolean("addonText", false)
     fun matchFrameRate(c: Context) = prefs(c).getBoolean("matchFrameRate", true)
     fun decodeAudio(c: Context) = prefs(c).getBoolean("decodeAudio", false)
     /** Settings › Text and poster size, for this TV: 1 is the House Lights size, more makes every screen bigger. */
-    fun uiScale(c: Context) = prefs(c).getInt("uiScale", 100).coerceIn(100, 115) / 100f
+    fun uiScale(c: Context) = prefs(c).getInt("uiScale", 80).coerceIn(80, 115) / 100f
     /** Settings › Video player: null plays in Alder, else the package of the video app each source goes to. */
     fun externalPlayer(c: Context) = prefs(c).getString("videoPlayer", "").orEmpty().ifEmpty { null }
     fun clearDialogue(c: Context) = prefs(c).getBoolean("clearDialogue", false)
     fun setClearDialogue(c: Context, on: Boolean) = prefs(c).edit().putBoolean("clearDialogue", on).apply()
+    fun themeAccent(c: Context): String = prefs(c).getString("theme_accent", "blue").orEmpty().ifEmpty { "blue" }
+    fun setThemeAccent(c: Context, theme: String) = prefs(c).edit().putString("theme_accent", theme).apply()
+    fun themeBase(c: Context): Int = when (themeAccent(c)) {
+        "blue"  -> 0xFF0A0C0F.toInt()
+        "green" -> 0xFF0A0F0C.toInt()
+        else    -> 0xFF0E0C0A.toInt()
+    }
+    fun themeColor(c: Context): Int = when (themeAccent(c)) {
+        "blue"  -> 0xFFB1CCE8.toInt()
+        "green" -> 0xFF8BDFB8.toInt()
+        else    -> 0xFFF3D9B1.toInt()
+    }
+    fun themeNavColor(c: Context): Int = when (themeAccent(c)) {
+        "blue"  -> 0xFF142030.toInt()
+        "green" -> 0xFF102014.toInt()
+        else    -> 0xFF1A1208.toInt()
+    }
     /** "on", "foreign" (only when audio differs or forced), "off". Migrates old Boolean "subtitles". */
     fun subPref(c: Context): String {
         val p = prefs(c)
@@ -154,20 +200,20 @@ object Settings {
     }
     fun subtitles(c: Context) = subPref(c) != "off"
     /** Two-letter code of the dub to start with: the TV's language unless one is picked. */
-    fun audioLanguage(c: Context): String = prefs(c).getString(profileKey(c, "audioLang"), prefs(c).getString("audioLang", ""))
+    fun audioLanguage(c: Context): String = prefs(c).getString(profileKey(c, "audioLang"), prefs(c).getString("audioLang", "fr"))
         .orEmpty().ifEmpty { Languages.code(Locale.getDefault().toLanguageTag()) ?: "en" }
     fun preferredAudio(c: Context, metaId: String?): String = metaId?.let { titleChoice(c, it)?.audio } ?: audioLanguage(c)
     fun fallbackAudio(c: Context): String = prefs(c).getString(profileKey(c, "audioFallback"), "en").orEmpty()
     /** Two-letter code of the subtitles to start with: the TV's language unless one is picked. */
-    fun subtitleLanguage(c: Context): String = prefs(c).getString(profileKey(c, "subLang"), "")
+    fun subtitleLanguage(c: Context): String = prefs(c).getString(profileKey(c, "subLang"), "ar")
         .orEmpty().ifEmpty { Languages.code(Locale.getDefault().toLanguageTag()) ?: "en" }
-    fun subtitleSize(c: Context) = prefs(c).getInt("subSize", 100) // percent of Media3's default size
+    fun subtitleSize(c: Context) = prefs(c).getInt("subSize", 80) // percent of Media3's default size
     fun subtitleColorName(c: Context): String = prefs(c).getString("subColor", "white").orEmpty().ifEmpty { "white" }
     fun subtitleColor(c: Context) = subtitleColorValue(subtitleColorName(c))
     /** The player's picture: "fit" (whole picture, bars), "zoom" (fills the screen, crops) or "stretch". */
     fun pictureFit(c: Context) = prefs(c).getString("pictureFit", "fit").orEmpty().ifEmpty { "fit" }
     fun setPictureFit(c: Context, fit: String) = prefs(c).edit().putString("pictureFit", fit).apply()
-    fun subtitleBackground(c: Context) = prefs(c).getBoolean("subBackground", true)
+    fun subtitleBackground(c: Context) = prefs(c).getBoolean("subBackground", false)
     fun setSubtitleSize(c: Context, size: Int) = prefs(c).edit().putInt("subSize", size).apply()
     fun setSubtitleColor(c: Context, color: String) = prefs(c).edit().putString("subColor", color).apply()
     fun setSubtitleBackground(c: Context, on: Boolean) = prefs(c).edit().putBoolean("subBackground", on).apply()
@@ -268,9 +314,10 @@ class SettingsActivity : Screen() {
         STREAMS(R.string.group_streams, R.drawable.ic_play),
         PICTURE(R.string.group_picture, R.drawable.ic_tv),
         SUBTITLES(R.string.group_subtitles, R.drawable.ic_subtitles),
-        ADDONS(R.string.group_addons, R.drawable.ic_layers),
+        THEMES(R.string.group_themes, R.drawable.ic_layers),
         PROFILE(R.string.group_profile, R.drawable.ic_person),
         LANGUAGE(R.string.group_language, R.drawable.ic_language),
+        SWITCH_COUNTRY(R.string.group_switch_country, R.drawable.ic_language),
         STORAGE(R.string.group_storage, R.drawable.ic_storage),
         ABOUT(R.string.group_about, R.drawable.ic_info),
     }
@@ -293,7 +340,7 @@ class SettingsActivity : Screen() {
         Choice("maxSizeGb", getString(R.string.max_size), getString(R.string.max_size_hint),
             listOf(0 to getString(R.string.no_limit), 40 to "40 GB", 30 to "30 GB", 20 to "20 GB", 10 to "10 GB", 5 to "5 GB")),
         Choice("release", getString(R.string.release_type), getString(R.string.release_type_hint),
-            listOf("" to getString(R.string.no_preference), "remux" to getString(R.string.release_remux),
+            listOf("remux" to getString(R.string.release_remux), "" to getString(R.string.no_preference),
                 "encode" to getString(R.string.release_encode), "web" to getString(R.string.release_web)), true),
     ) }
     private val pictureAndSound by lazy { listOf(
@@ -301,7 +348,7 @@ class SettingsActivity : Screen() {
             listOf(0 to getString(R.string.streams_auto), 1080 to "1080p", 2160 to "4K")),
         Choice("uiScale", getString(R.string.ui_size), getString(R.string.ui_size_hint),
             // ponytail: two steps; 130% pushed Home's title logo into the top bar on a 1080p TV.
-            listOf(100 to getString(R.string.ui_size_normal), 115 to getString(R.string.size_large))),
+            listOf(80 to getString(R.string.size_small), 100 to getString(R.string.ui_size_normal), 115 to getString(R.string.size_large))),
         Choice("hdrPref", getString(R.string.hdr_choice), getString(R.string.hdr_choice_hint),
             listOf("" to on, "dv" to getString(R.string.hdr_dv_first), "hdr10" to getString(R.string.hdr_hdr10_first), "off" to off)),
         Choice("matchFrameRate", getString(R.string.frame_rate), getString(R.string.frame_rate_hint), onOff()),
@@ -522,16 +569,18 @@ class SettingsActivity : Screen() {
         refresh.clear()
         firstDetail = null
         addonValue = null
-        hint.text = getString(when (group) {
+        val hintRes = when (group) {
             Group.STREAMS -> R.string.hint_streams
             Group.PICTURE -> R.string.hint_picture
             Group.SUBTITLES -> R.string.hint_subtitles
-            Group.ADDONS -> R.string.hint_addons
-            Group.PROFILE -> R.string.hint_profile
+            Group.THEMES -> R.string.hint_themes
+            Group.PROFILE -> 0
             Group.LANGUAGE -> R.string.hint_language
+            Group.SWITCH_COUNTRY -> R.string.hint_switch_country
             Group.STORAGE -> R.string.hint_storage
             Group.ABOUT -> R.string.hint_about
-        })
+        }
+        hint.text = if (hintRes != 0) getString(hintRes) else ""
         when (group) {
             Group.STREAMS -> {
                 presetRow()
@@ -568,70 +617,43 @@ class SettingsActivity : Screen() {
                 languageRow("subLang", getString(R.string.subtitle_language), getString(R.string.subtitle_language_hint))
                 subtitleLooks.forEach(::choiceRow)
             }
-            Group.ADDONS -> {
-                actionRow(getString(R.string.my_addons), "…", getString(R.string.my_addons_hint)) {
-                    if (authKey != null) startActivity(Intent(this, AddonsActivity::class.java))
-                }.also { addonValue = it }
-                actionRow(getString(R.string.reload_addons), "", getString(R.string.reload_addons_hint)) {
-                    val key = authKey ?: return@actionRow
-                    addonValue?.text = getString(R.string.reloading)
-                    background({ Stremio.addons(key, refresh = true).size }) { result ->
-                        addonValue?.text = installed(result.getOrNull(), R.string.reload_failed)
-                    }
-                }
-                val key = authKey
-                if (key != null) background({ Stremio.addons(key).size }) { result ->
-                    addonValue?.text = installed(result.getOrNull(), R.string.addons_unavailable)
-                }
+            Group.THEMES -> {
+                choiceRow(Choice("theme_accent", getString(R.string.theme_accent), getString(R.string.theme_accent_hint),
+                    listOf("warm" to getString(R.string.theme_warm), "blue" to getString(R.string.theme_cool), "green" to getString(R.string.theme_teal))))
             }
             Group.PROFILE -> {
-                actionRow(getString(R.string.menu_switch_profile), "", getString(R.string.switch_profile_hint)) {
-                    startActivity(Intent(this, ProfilesActivity::class.java).putExtra("pick", true)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                val subEnd = getSharedPreferences("zenstream_auth", MODE_PRIVATE).getString("sub_end", "").orEmpty()
+                if (subEnd.isNotEmpty()) {
+                    val dateStr = try {
+                        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
+                        val out = java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.getDefault())
+                        out.format(fmt.parse(subEnd.take(10))!!)
+                    } catch (e: Exception) { subEnd }
+                    val subRow = actionRow("ZenStream Expiration", dateStr, "") {}
+                    subRow.setTextColor(0xFF66BB6A.toInt())
                 }
-                actionRow(getString(R.string.manage_profiles), "", getString(R.string.manage_profiles_hint)) {
-                    startActivity(Intent(this, ProfilesActivity::class.java).putExtra("pick", true)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-                }
-                var hiddenValue: TextView? = null
-                fun count() { hiddenValue?.text = "${Settings.hidden(this).length()}  ›" }
-                hiddenValue = actionRow(getString(R.string.hidden_continue), "", getString(R.string.hidden_continue_hint)) {
-                    unhideMenu(::count)
-                }
-                count()
-                var hiddenRowsValue: TextView? = null
-                fun countRows() { hiddenRowsValue?.text = "${Settings.hiddenRows(this).size}  ›" }
-                hiddenRowsValue = actionRow(getString(R.string.hidden_rows), "", getString(R.string.hidden_rows_hint)) {
-                    unhideRowsMenu(::countRows)
-                }
-                countRows()
                 choiceRow(Choice("startTab", getString(R.string.default_tab), getString(R.string.default_tab_hint),
-                    listOf("home" to getString(R.string.tab_home), "movies" to getString(R.string.tab_movies),
+                    listOf("movies" to getString(R.string.tab_movies), "home" to getString(R.string.tab_home),
                         "shows" to getString(R.string.tab_shows), "library" to getString(R.string.tab_my_list)), perProfile = true))
                 lateinit var tabsValue: TextView
                 tabsValue = actionRow(getString(R.string.tabs), "…", getString(R.string.tabs_hint), perProfile = true) {
                     tabsMenu { tabs -> tabsValue.text = tabsSummary(tabs) + "  ›" }
                 }
                 withTabs { tabs -> tabsValue.text = tabsSummary(tabs) + "  ›" }
-                choiceRow(Choice("featuredHome", getString(R.string.featured_home), getString(R.string.featured_home_hint),
-                    listOf(false to off, true to on), perProfile = true))
                 choiceRow(Choice("blurThumbnails", getString(R.string.blur_thumbnails), getString(R.string.blur_thumbnails_hint),
                     listOf(false to off, true to on), perProfile = true))
                 choiceRow(Choice("ratings", getString(R.string.ratings_source), getString(R.string.ratings_source_hint),
                     listOf("imdb" to "IMDb", "letterboxd" to LETTERBOXD, "both" to getString(R.string.ratings_both))))
                 choiceRow(Choice("episodeBadges", getString(R.string.episode_badges), getString(R.string.episode_badges_hint),
                     listOf("aired" to getString(R.string.episode_badges_aired), "season" to getString(R.string.episode_badges_season), "off" to off)))
-                lateinit var keyValue: TextView
-                fun keyState() = getString(if (Settings.mdblistKey(this).isEmpty()) R.string.key_not_set else R.string.key_set)
-                keyValue = actionRow(getString(R.string.mdblist_key), keyState(), getString(R.string.mdblist_key_hint)) {
-                    askOnPhone(R.string.mdblist_key, initial = Settings.mdblistKey(this)) { typed ->
-                        Settings.setMdblistKey(this, typed)
-                        forgetLetterboxd()
-                        keyValue.text = keyState() + "  ›"
-                    }
-                }
+
             }
             Group.LANGUAGE -> appLanguageRow()
+            Group.SWITCH_COUNTRY -> {
+                actionRow(getString(R.string.group_switch_country), "", getString(R.string.hint_switch_country)) {
+                    startActivity(Intent(this, ProfilesActivity::class.java).putExtra("selectCountry", true))
+                }
+            }
             Group.STORAGE -> actionRow(getString(R.string.clear_storage), "", getString(R.string.clear_storage_hint)) {
                 choose(getString(R.string.clear_storage_title), listOf(getString(R.string.action_cancel), getString(R.string.action_clear)),
                     getString(R.string.clear_storage_desc)) { choice ->
@@ -644,27 +666,13 @@ class SettingsActivity : Screen() {
                 detailRows.addView(brand(SERIF_TITLE), LinearLayout.LayoutParams(-2, -2).apply {
                     marginStart = dp(12); bottomMargin = dp(14)
                 })
-                actionRow("Alder", getString(R.string.version, Updates.mine(this)), getString(R.string.about_hint)) {
-                    choose("Alder", listOf(getString(R.string.action_ok)), getString(R.string.about_desc) + "\n\n" + getString(R.string.tmdb_notice)) {}
+                actionRow("ZenStream", getString(R.string.version, Updates.mine(this)), getString(R.string.about_hint)) {
+                    choose("ZenStream", listOf(getString(R.string.action_ok)), "ZenStream est votre application de streaming premium.\n\nProfitez de vos films et séries préférés avec une interface élégante, pensée pour votre télévision et tablette.") {}
                 }
-                actionRow(getString(R.string.whats_new), getString(R.string.version, Updates.mine(this)), getString(R.string.whats_new_hint)) { whatsNew() }
+                actionRow("Developed by", "MOHCINE", "") {}
                 // Only while a crash waits to be sent: answered "No" on Home, or the send failed.
                 if (Crashes.sendable(this)) actionRow(getString(R.string.report_send), "", getString(R.string.report_send_hint)) {
                     sendReport { showGroup(Group.ABOUT) }
-                }
-                var found: Updates.Release? = null
-                val value = actionRow(getString(R.string.updates), getString(R.string.updates_checking), getString(R.string.updates_hint)) {
-                    found?.let(::installUpdate) ?: showGroup(Group.ABOUT)
-                }
-                background({ Updates.latest(applicationContext) }) { r ->
-                    val release = r.getOrNull()
-                    found = release?.takeIf { newerVersion(it.version, Updates.mine(this)) }
-                    groupBadges[Group.ABOUT]?.visibility = if (found != null) View.VISIBLE else View.GONE
-                    value.text = when {
-                        found != null -> getString(R.string.updates_install, found!!.version)
-                        release == null -> getString(R.string.updates_check_failed)
-                        else -> getString(R.string.updates_up_to_date)
-                    }
                 }
             }
         }
@@ -796,7 +804,7 @@ class SettingsActivity : Screen() {
             is String -> putString(key(c), value)
             else -> putInt(key(c), value as Int)
         }
-    }.apply().also { if (c.key == "uiScale") { reopenGroup = selectedGroup; main.post { recreate() } } } // the new size shows at once
+    }.apply().also { if (c.key == "uiScale" || c.key == "theme_accent") { reopenGroup = selectedGroup; main.post { recreate() } } } // the new size shows at once
     private fun choice(key: String) = (streaming + pictureAndSound).first { it.key == key }
 
     private fun choiceRow(c: Choice) {
@@ -851,7 +859,7 @@ class SettingsActivity : Screen() {
         val codes = listOf("") + Languages.all
         // Audio language was once shared by every profile: that pick stands until this profile makes its own.
         fun current() = if (key == "audioFallback") Settings.fallbackAudio(this)
-            else prefs.getString(Settings.profileKey(this, key), if (key == "audioLang") prefs.getString(key, "") else "").orEmpty()
+            else prefs.getString(Settings.profileKey(this, key), if (key == "audioLang" || key == "subLang") prefs.getString(key, "") else "").orEmpty()
         fun name(code: String) = if (code.isEmpty()) getString(emptyLabel) else Languages.name(code)
         val value = text("", BODY, color = TEXT_2)
         fun draw() { value.text = name(current()) + "  ›" }

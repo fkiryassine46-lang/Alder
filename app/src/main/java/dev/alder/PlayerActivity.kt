@@ -62,19 +62,19 @@ import kotlin.math.roundToInt
 
 internal fun lowerSourceHeight(height: Int): Int? = listOf(1080, 720, 480).firstOrNull { it < height }
 internal fun upNextWindow(durationMs: Long) = minOf(25_000L, maxOf(15_000L, durationMs / 60))
-internal fun plausibleEpisode(durationMs: Long) = durationMs >= 2 * 60_000L
+internal fun plausibleEpisode(durationMs: Long) = durationMs >= 2 * 10_000L
 
 // Fall-asleep protection: episodes that end in a row with no remote key pressed are counted, and the next one waits
 // behind "Still watching?" instead of streaming all night (debrid traffic, and Stremio's watched ticks).
 internal const val QUIET_EPISODES = 3
-internal const val SLEEP_TIMER = 60 * 60_000L
+internal const val SLEEP_TIMER = 60 * 10_000L
 /** [endedQuietly] episodes in a row, this one included, ended with no key pressed: ask before the next one. */
 internal fun askStillWatching(endedQuietly: Int) = endedQuietly >= QUIET_EPISODES
 /** The Sleep row's value in Audio & subtitles: "Off", "After this episode" or "In 42 min". The screen passes its words. */
 internal fun sleepLabel(stopAfter: Boolean, sleepAt: Long, now: Long,
                         afterEpisode: String = "After this episode", inMinutes: String = "In %1\$d min", off: String = "Off") = when {
     stopAfter -> afterEpisode
-    sleepAt > now -> inMinutes.format(((sleepAt - now + 59_999) / 60_000).toInt())
+    sleepAt > now -> inMinutes.format(((sleepAt - now + 59_999) / 10_000).toInt())
     else -> off
 }
 
@@ -235,9 +235,7 @@ internal fun playerBadges(
     if (subName != null) out += PlayerBadge(BadgeBrand.SUBTITLES, subName)
 
     if (stream?.remux == true) out += PlayerBadge(BadgeBrand.NONE, "REMUX")
-    stream?.debrid?.let { d ->
-        out += PlayerBadge(BadgeBrand.DEBRID, d.short, code = d.tag, accent = true)
-    }
+
     return out
 }
 
@@ -373,7 +371,7 @@ class PlayerActivity : Screen() {
     private var startMessage: String? = null
     private var watched = false // any source showed a picture this time: only then is progress saved
     private val checkpoint = PlaybackCheckpoint()
-    private val handedOff get() = checkpoint.handedOff // this source went to another video app (Settings › Video player)
+    private val handedOff get() = checkpoint.handedOff // this source went to another video app (Settings ? Video player)
     private var externalUnavailable = false
     private var startAt = 0L
     private var prepared = false
@@ -455,12 +453,20 @@ class PlayerActivity : Screen() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val key = authKey ?: return finish()
+        val key = authKey ?: run {
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            return finish()
+        }
         val sourcesJson = intent.getStringExtra("sources")
         if (!sourcesJson.isNullOrBlank()) {
             sources = JSONArray(sourcesJson).objects().map { PlaybackSource(Stream.read(it)) }
         }
         if (sources.isEmpty() && isTrailer) return finish()
+        if (ZenStream.authToken != null && !isTrailer) {
+            WatchHistory.record(applicationContext, metaId, type,
+                intent.getStringExtra("name").orEmpty(),
+                intent.getStringExtra("poster"), videoId)
+        }
         decodeAudio = Settings.decodeAudio(this)
         speed = if (isTrailer || isLiveType(type)) 1f else Settings.titleChoice(this, metaId)?.speed?.takeIf { it in SPEEDS } ?: 1f // kept per title, like audio and subtitles
         dialogueProcessor.enabled = Settings.clearDialogue(this)
@@ -522,6 +528,7 @@ class PlayerActivity : Screen() {
                 if (Settings.subtitleBackground(context)) 0xB3000000.toInt() else Color.TRANSPARENT, Color.TRANSPARENT,
                 CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, Color.BLACK, null))
             setBackgroundColor(Color.BLACK)
+            setOnClickListener { if (shown) hideControls(force = true) else showControls(null) }
         }
         applyPictureFit()
         status = text("", BODY).onArt().apply {
@@ -629,7 +636,12 @@ class PlayerActivity : Screen() {
                 lastSourceFailure?.let { FailureLog.record(FailureLog.Operation.PLAYBACK, it, recovered = true) }
                 lastSourceFailure = null
                 if (started) return
+                if (!isTrailer && player.duration in 1 until 45_000) {
+                    main.removeCallbacks(startTimeout)
+                    return
+                }
                 started = true
+                startHeartbeat()
                 applyLateResume()
                 watched = true
                 retries = 0
@@ -657,7 +669,7 @@ class PlayerActivity : Screen() {
                     }
                     val upcoming = nextVideo()
                     // shortcut: sub-two-minute series streams are treated as addon placeholders; revisit for short-form shows.
-                    if (episodic && !plausibleEpisode(player.duration)) {
+                    if (!plausibleEpisode(player.duration) && (episodic || player.duration in 1 until 45_000)) {
                         started = false // retry from the original resume point, not the placeholder's short ending
                         next(Failure.MISSING)
                     } else if (upcoming == null || upNextDismissed || stopAfter) finish()
@@ -851,7 +863,14 @@ class PlayerActivity : Screen() {
                     }
                     return
                 }
-                sources = best
+                val fallbackLang = Settings.fallbackAudio(this)
+                sources = if (wantAudio.isNullOrEmpty()) best else best.sortedWith(compareBy {
+                    when {
+                        StreamsResolver.matchesAutomaticLanguage(it.stream, wantAudio) -> 0
+                        fallbackLang.isNotEmpty() && StreamsResolver.matchesAutomaticLanguage(it.stream, fallbackLang) -> 1
+                        else -> 2
+                    }
+                })
                 best.firstOrNull()?.stream?.takeIf { subtitleExtras(it.filename, it.size).isNotEmpty() }?.let(::askSubs)
                 refreshBadges()
                 pauseFacts.text = getString(R.string.player_starting_stream)
@@ -988,6 +1007,7 @@ class PlayerActivity : Screen() {
             pauseFacts.visibility = View.VISIBLE
             bar.isIndeterminate = true
             showControls(null)
+            main.removeCallbacks(hideTask)
         }
     }
 
@@ -1046,6 +1066,12 @@ class PlayerActivity : Screen() {
             openedFor = attempt
         }
         val src = opened!!
+        // ZenStream: Torrentio+RD retourne des URLs HTTPS pour les torrents cach?s.
+        // Si l'URL est un magnet ou indique un t?l?chargement en cours, poller Torrentio toutes les 5 s.
+        if (ZenStream.authToken != null && zenStreamNotReady(src.url, s)) {
+            scheduleTorrentioRetry(position, message, play)
+            return
+        }
         startWait = src.startWait ?: START_WAIT
         val app = Settings.externalPlayer(this)
         if (!isTrailer && attempt.language == null && !handedOff && !externalUnavailable && app != null) {
@@ -1116,6 +1142,98 @@ class PlayerActivity : Screen() {
         }
     }
 
+    // --- ZenStream Torrentio polling ---
+
+    private var torrentioRetryRunnable: Runnable? = null
+
+    private fun zenStreamNotReady(url: String, s: Stream): Boolean =
+        TorrentSource.isTorrentUrl(url) ||
+        s.title.contains("Torrent is being downloaded", ignoreCase = true) ||
+        s.description.contains("Torrent is being downloaded", ignoreCase = true)
+
+    private fun scheduleTorrentioRetry(position: Long, message: String?, play: Boolean) {
+        torrentioRetryRunnable?.let { main.removeCallbacks(it) }
+        showLoading(getString(R.string.player_starting_stream))
+        val attempt = sources.getOrNull(at) ?: return
+        val runnable = Runnable {
+            if (isFinishing || isDestroyed || sources.getOrNull(at) !== attempt) return@Runnable
+            val addon = ZenStream.addons.firstOrNull { it.serves("stream", type, videoId) }
+            if (addon == null) { scheduleTorrentioRetry(position, message, play); return@Runnable }
+            background({
+                addon.streams(type, videoId).playable.firstOrNull()
+            }) { r ->
+                if (isFinishing || isDestroyed) return@background
+                val stream = r.getOrNull()
+                if (stream != null && !zenStreamNotReady(stream.url, stream)) {
+                    opened = Opened(stream.url, stream.headers)
+                    openedFor = attempt
+                    torrentioRetryRunnable = null
+                    if (!isFinishing && !isDestroyed) load(position, message, play)
+                } else {
+                    scheduleTorrentioRetry(position, message, play)
+                }
+            }
+        }
+        torrentioRetryRunnable = runnable
+        main.postDelayed(runnable, 5_000)
+    }
+
+    // --- end ZenStream ---
+
+    private fun forceSignOut() {
+        ZenStream.authToken = null
+        ZenStream.rdKey = null
+        getSharedPreferences("zenstream_auth", android.content.Context.MODE_PRIVATE).edit().clear().apply()
+        startActivity(android.content.Intent(this, ProfilesActivity::class.java)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        finish()
+    }
+
+    // --- ZenStream Heartbeat ---
+    private var heartbeatRunnable: Runnable? = null
+
+    private fun startHeartbeat() {
+        if (ZenStream.authToken == null) return
+        stopHeartbeat(sendClear = false)
+        val name = intent.getStringExtra("name").orEmpty()
+        val runnable = object : Runnable {
+            override fun run() {
+                val token = ZenStream.authToken ?: return
+                background({
+                    runCatching {
+                        val body = org.json.JSONObject().put("title", name).put("type", type).toString()
+                        Http.post("${ZenStream.backendUrl}/api/client/heartbeat", body,
+                            headers = mapOf("Authorization" to "Bearer $token"))
+                    }.getOrNull() ?: ""
+                }) { r ->
+                    val text = r.getOrNull() ?: return@background
+                    try {
+                        if (text.isNotEmpty() && !org.json.JSONObject(text).optBoolean("ok", true)) forceSignOut()
+                    } catch (_: Exception) {}
+                }
+                main.postDelayed(this, 10_000)
+            }
+        }
+        heartbeatRunnable = runnable
+        main.post(runnable)
+    }
+
+    private fun stopHeartbeat(sendClear: Boolean = true) {
+        heartbeatRunnable?.let { main.removeCallbacks(it) }
+        heartbeatRunnable = null
+        if (sendClear && ZenStream.authToken != null) {
+            val token = ZenStream.authToken!!
+            Thread {
+                runCatching {
+                    Http.post("${ZenStream.backendUrl}/api/client/heartbeat",
+                        org.json.JSONObject().toString(),
+                        headers = mapOf("Authorization" to "Bearer $token"))
+                }
+            }.start()
+        }
+    }
+    // --- end ZenStream Heartbeat ---
+
     /** Opens [s] off the main thread (a torrent finds peers and its file), then plays it; a failure moves on. */
     private fun openSource(attempt: PlaybackSource, position: Long, message: String?, play: Boolean) {
         val s = attempt.stream
@@ -1127,7 +1245,7 @@ class PlayerActivity : Screen() {
             meta?.videos?.firstOrNull { it.id == videoId && it.season >= 0 && it.episode > 0 }
                 ?.let { it.season to it.episode }
                 ?: episodeNumbers(videoId)
-                ?: intent.getStringExtra("episode")?.substringBefore("  ·  ")?.let(::parseEpisodeLabel)
+                ?: intent.getStringExtra("episode")?.substringBefore("  ?  ")?.let(::parseEpisodeLabel)
         }
         val stale = { destroyed || isFinishing || isDestroyed || currentSource !== attempt }
         background({
@@ -1163,7 +1281,7 @@ class PlayerActivity : Screen() {
     }
 
     /**
-     * Settings › Video player › a video app: Alder still picks the source, the resume point and the subtitle, then the
+     * Settings ? Video player ? a video app: Alder still picks the source, the resume point and the subtitle, then the
      * other app plays it. False when no app on the TV opens video. Its answer comes back in [onActivityResult].
      */
     private fun handOff(s: Opened, position: Long, app: String): Boolean {
@@ -1269,6 +1387,11 @@ class PlayerActivity : Screen() {
             return
         }
         if (intent.getBooleanExtra("picked", false)) {
+            if (at + 1 < sources.size) {
+                at++
+                resetSourceState()
+                return load(position, failureMessage(R.string.player_source_failed_next, reason, advice = false))
+            }
             if (started) record()
             startAt = position
             started = false
@@ -1349,7 +1472,7 @@ class PlayerActivity : Screen() {
             }
             if (reopen) {
                 player.stop()
-                retryAudio(null, "Audio reopened for 1× playback")
+                retryAudio(null, "Audio reopened for 1? playback")
             }
         }
     }
@@ -1430,6 +1553,10 @@ class PlayerActivity : Screen() {
 
     override fun onResume() {
         super.onResume()
+        if (android.os.Build.VERSION.SDK_INT >= 30)
+            window.insetsController?.apply { hide(android.view.WindowInsets.Type.systemBars()); systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE }
+        else
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
         paused = false
         stopped = false
         val shouldResume = checkpoint.consumeResumeOnReturn(isFinishing, isDestroyed, prepared)
@@ -1499,7 +1626,7 @@ class PlayerActivity : Screen() {
     private fun stalled() {
         val now = System.currentTimeMillis()
         stalls.addLast(now)
-        while (stalls.first() < now - 60_000) stalls.removeFirst()
+        while (stalls.first() < now - 10_000) stalls.removeFirst()
         // Download speed against the file's bitrate tells a slow link (speed below bitrate) from a short buffer.
         val size = currentSource?.stream?.size ?: 0L
         val fileKbps = if (size > 0 && player.duration > 0) size * 8 / player.duration else -1
@@ -1611,9 +1738,9 @@ class PlayerActivity : Screen() {
             .putExtra("type", type).putExtra("id", metaId).putExtra("name", name)
             .putExtra("poster", intent.getStringExtra("poster")).putExtra("background", intent.getStringExtra("background"))
             .putExtra("videoId", next.id).putExtra("nextVideoId", after?.id)
-            .putExtra("label", "$name  ·  S${next.season} E${next.episode}")
+            .putExtra("label", "$name  ?  S${next.season} E${next.episode}")
             .putExtra("logo", meta?.logo).putExtra("still", next.thumbnail).putExtra("runtime", meta?.runtime)
-            .putExtra("episode", "S${next.season} E${next.episode}  ·  ${next.title}")
+            .putExtra("episode", "S${next.season} E${next.episode}  ?  ${next.title}")
             .putExtra("quiet", quietly).putExtra("sleepAt", sleepAt))
         finish()
     }
@@ -1678,7 +1805,7 @@ class PlayerActivity : Screen() {
         intent.putExtra("sleepAt", at) // so another source of this video keeps the timer
     }
 
-    /** OK on the Sleep row: Off → After this episode (series) → In 60 min → Off. */
+    /** OK on the Sleep row: Off ? After this episode (series) ? In 60 min ? Off. */
     private fun cycleSleep() {
         when {
             stopAfter -> { stopAfter = false; setSleepAt(System.currentTimeMillis() + SLEEP_TIMER) }
@@ -1764,7 +1891,7 @@ class PlayerActivity : Screen() {
                 }
                 return true
             }
-            return true
+            return super.dispatchKeyEvent(event)
         }
         when (event.keyCode) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { if (down) { if (player.playWhenReady) player.pause() else player.play() }; return true }
@@ -1895,7 +2022,7 @@ class PlayerActivity : Screen() {
             skip.visibility = View.VISIBLE
         }
         if (now != null && skip.tag === now && System.currentTimeMillis() - skipShownAt > SKIP_SHOWN) { skipped += now; skip.visibility = View.GONE }
-        if (outroAt > 0 && position >= outroAt && player.duration - position < 60_000 &&
+        if (outroAt > 0 && position >= outroAt && player.duration - position < 10_000 &&
             !upNextDismissed && upNextPanel.visibility != View.VISIBLE && player.duration > 0) showUpNext()
         main.postDelayed(skipTask, 500)
     }
@@ -1910,7 +2037,7 @@ class PlayerActivity : Screen() {
     private lateinit var audioButton: TextView
     private lateinit var speedButton: TextView
     private lateinit var speedCell: FrameLayout
-    private lateinit var trackStatus: TextView // "English  ·  Spanish subtitles", under the bar whenever the controls are up
+    private lateinit var trackStatus: TextView // "English  ?  Spanish subtitles", under the bar whenever the controls are up
     private lateinit var nextCell: FrameLayout
     private lateinit var playerLogo: ImageView
     private lateinit var topName: TextView
@@ -1964,11 +2091,11 @@ class PlayerActivity : Screen() {
             playerLogo.visibility = View.VISIBLE
             topName.visibility = View.GONE
         }
-        pauseTitle = text(intent.getStringExtra("episode")?.substringAfter("  ·  ", "")?.takeIf { it.isNotBlank() }
+        pauseTitle = text(intent.getStringExtra("episode")?.substringAfter("  ?  ", "")?.takeIf { it.isNotBlank() }
             ?: name, SERIF_HERO, serif = true).onArt().apply {
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         }
-        subtitle = text(if (isTrailer) getString(R.string.action_trailer) else intent.getStringExtra("episode")?.substringBefore("  ·  ").orEmpty(), SMALL, color = TEXT_2).onArt()
+        subtitle = text(if (isTrailer) getString(R.string.action_trailer) else intent.getStringExtra("episode")?.substringBefore("  ?  ").orEmpty(), SMALL, color = TEXT_2).onArt()
         pauseFacts = text(if (sources.isEmpty() && !isTrailer) getString(R.string.finding_sources) else "", SMALL, color = TEXT_2).onArt()
         pauseBadges = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val pauseMetaRow = LinearLayout(this).apply {
@@ -2066,12 +2193,28 @@ class PlayerActivity : Screen() {
                         else -> return@setOnKeyListener false
                     }
                     if (event.action == KeyEvent.ACTION_DOWN)
-                        scrub(by * when { event.repeatCount < 10 -> SKIP; event.repeatCount < 30 -> 30_000L; else -> 60_000L })
+                        scrub(by * when { event.repeatCount < 10 -> SKIP; event.repeatCount < 30 -> 30_000L; else -> 10_000L })
                     true
                 }
             }
         }
 
+        bar.setOnTouchListener { _, event ->
+            val dur = player.duration
+            if (dur <= 0) return@setOnTouchListener false
+            val knob = dp(9).toFloat()
+            val fraction = ((event.x - knob) / (bar.width - 2 * knob)).coerceIn(0f, 1f)
+            val seekMs = (fraction * dur).toLong()
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_MOVE -> {
+                    scrubTo = seekMs; updateProgress()
+                    main.removeCallbacks(seekTask)
+                    main.postDelayed(seekTask, SEEK_SETTLE)
+                }
+                android.view.MotionEvent.ACTION_UP -> { player.seekTo(seekMs); scrubTo = -1; updateProgress() }
+            }
+            true
+        }
         audioButton = button(getString(R.string.player_audio_subtitles), R.drawable.ic_subtitles) { openOptions() }
         val streamButton = button(getString(R.string.player_change_stream), R.drawable.ic_layers) { changeStream() }
         // Shows the speed itself rather than an icon; OK opens the list of speeds above it.
@@ -2090,6 +2233,8 @@ class PlayerActivity : Screen() {
         playPause = button(getString(R.string.player_pause), R.drawable.ic_pause, primary = true) {
             if (player.playWhenReady) player.pause() else player.play()
         }
+        val rewindButton = button("-15s", R.drawable.ic_replay10) { showControls(null); scrub(-15_000L) }
+        val forwardButton = button("+10s", R.drawable.ic_forward10) { showControls(null); scrub(10_000L) }
         val nextButton = button(getString(R.string.player_next_episode), R.drawable.ic_next_episode) { playNext() }
         val infoButton = button(getString(R.string.player_info), R.drawable.ic_info) {
             startActivity(Intent(this, DetailsActivity::class.java)
@@ -2114,6 +2259,7 @@ class PlayerActivity : Screen() {
                     addView(buttonCell(audioButton))
                     addView(View(context).apply { setBackgroundColor(GLASS_EDGE) },
                         LinearLayout.LayoutParams(dp(1), dp(22)).apply { topMargin = dp(14); marginEnd = dp(10) })
+                    addView(buttonCell(rewindButton))
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             }
             addView(buttonCell(playPause, true))
@@ -2121,6 +2267,7 @@ class PlayerActivity : Screen() {
                 addView(LinearLayout(context).apply {
                     clipChildren = false; clipToPadding = false
                     gravity = Gravity.START or Gravity.TOP
+                    addView(buttonCell(forwardButton))
                     addView(View(context).apply { setBackgroundColor(GLASS_EDGE) },
                         LinearLayout.LayoutParams(dp(1), dp(22)).apply { topMargin = dp(14); marginStart = dp(10) })
                     addView(speedCell)
@@ -2129,7 +2276,7 @@ class PlayerActivity : Screen() {
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             }
         }
-        for (button in listOf(streamButton, audioButton, speedButton, playPause, nextButton, infoButton))
+        for (button in listOf(streamButton, audioButton, speedButton, playPause, nextButton, infoButton, rewindButton, forwardButton))
             button.nextFocusUpId = bar.id
         playPause.id = View.generateViewId()
         bar.nextFocusDownId = playPause.id
@@ -2175,6 +2322,16 @@ class PlayerActivity : Screen() {
             addView(buttons, FrameLayout.LayoutParams(-1, dp(76), Gravity.BOTTOM).apply {
                 bottomMargin = dp(11)
             })
+            if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) {
+                addView(ImageView(this@PlayerActivity).apply {
+                    setImageResource(R.drawable.ic_player_back)
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { finish() }
+                }, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END).apply {
+                    rightMargin = dp(PAD); topMargin = dp(16)
+                })
+            }
         }
     }
 
@@ -2422,6 +2579,7 @@ class PlayerActivity : Screen() {
     }
 
     private fun hideControls(force: Boolean = false) {
+        if (!started && !force) return
         if (!force && !player.playWhenReady) return
         setChapterSnapMode(false)
         chapterPill.visibility = View.INVISIBLE
@@ -2446,12 +2604,12 @@ class PlayerActivity : Screen() {
             if (!bar.isIndeterminate) {
                 bar.set(position, player.bufferedPosition, if (live) 0L else duration)
                 elapsed.text = if (live) getString(R.string.player_live) else clock(position)
-                length.text = if (live || duration <= 0) "" else "−${clock((duration - position).coerceAtLeast(0))}"
+                length.text = if (live || duration <= 0) "" else "-${clock((duration - position).coerceAtLeast(0))}"
             }
             val active = if (markers.size > 1) TimelineMarkers.findCurrent(markers, position) else null
             if ((bar.isFocused || scrubTo >= 0 || chapterSnapMode) && active != null && !live) {
                 chapterPill.text = when {
-                    chapterSnapMode -> "‹  ${active.title}  ›"
+                    chapterSnapMode -> "?  ${active.title}  ?"
                     bar.isFocused && scrubTo < 0 -> getString(R.string.player_chapters, active.title)
                     else -> active.title
                 }
@@ -2471,7 +2629,7 @@ class PlayerActivity : Screen() {
         if (options.visibility == View.VISIBLE) {
             optionsBar.set(position, player.bufferedPosition, if (live) 0L else duration)
             optionsElapsed.text = if (live) getString(R.string.player_live) else clock(position)
-            optionsLeft.text = if (live || duration <= 0) "" else "−${clock((duration - position).coerceAtLeast(0))}"
+            optionsLeft.text = if (live || duration <= 0) "" else "-${clock((duration - position).coerceAtLeast(0))}"
         }
         val remaining = (duration - position).coerceAtLeast(0)
         val end = if (duration > 0) SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(System.currentTimeMillis() + (remaining / player.playbackParameters.speed).toLong())) else null
@@ -2947,7 +3105,7 @@ class PlayerActivity : Screen() {
             val timingCardButtons = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                val minus = timingPill("− 0.25s") { adjustTiming(-250L) }
+                val minus = timingPill("- 0.25s") { adjustTiming(-250L) }
                 val reset = timingPill(timing(subDelay), isReset = true) { resetTiming() }.also { quickTimingValue = it }
                 val plus = timingPill("+ 0.25s") { adjustTiming(+250L) }
                 val onUpToLastTrack = View.OnKeyListener { _, keyCode, event ->
@@ -3238,9 +3396,9 @@ class PlayerActivity : Screen() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             val pills = listOf(
-                timingPill("− 0.5s") { adjustTiming(-500L) },
-                timingPill("− 0.25s") { adjustTiming(-250L) },
-                timingPill("− 0.1s") { adjustTiming(-100L) }
+                timingPill("- 0.5s") { adjustTiming(-500L) },
+                timingPill("- 0.25s") { adjustTiming(-250L) },
+                timingPill("- 0.1s") { adjustTiming(-100L) }
             )
             pills.forEachIndexed { idx, pill ->
                 pill.setOnKeyListener { _, keyCode, event ->
@@ -3388,7 +3546,7 @@ class PlayerActivity : Screen() {
         showControls(audioButton)
     }
 
-    /** What's playing, in a few words: "English  ·  Spanish subtitles", or "English  ·  Subtitles off". */
+    /** What's playing, in a few words: "English  ?  Spanish subtitles", or "English  ?  Subtitles off". */
     private fun trackStatus(tracks: Tracks): String {
         fun name(language: String?) = Languages.code(language)?.let(Languages::name)
         val audio = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }?.getTrackFormat(0)?.language
@@ -3401,7 +3559,7 @@ class PlayerActivity : Screen() {
         return listOfNotNull(name(audio), subtitles).joinToString(DOT)
     }
 
-    /** "English · Dolby Digital 5.1": the language, then the release's own name for the track or, for audio, its format. */
+    /** "English ? Dolby Digital 5.1": the language, then the release's own name for the track or, for audio, its format. */
     /** Sets subtitle delay in milliseconds live on the renderer without reloading playback. */
     private fun setSubtitleDelay(newDelay: Long) {
         val oldDelay = subDelay
@@ -3436,7 +3594,7 @@ class PlayerActivity : Screen() {
         })
             .joinToString(" ").ifEmpty { null }
         val label = f.label?.takeIf { it.isNotBlank() && !it.equals(language, ignoreCase = true) }
-        return listOfNotNull(language, label ?: format).joinToString("  ·  ").ifEmpty { getString(R.string.track_number, f.id.orEmpty()).trim() }
+        return listOfNotNull(language, label ?: format).joinToString("  \u00B7  ").ifEmpty { getString(R.string.track_number, f.id.orEmpty()).trim() }
     }
 
     private fun timing(delay: Long) = formatTiming(delay, getString(R.string.timing_on_time),
@@ -3501,6 +3659,9 @@ class PlayerActivity : Screen() {
             val canCommit = !isTrailer && watched && !player.isCurrentMediaItemLive && !isLiveType(type) &&
                 !(episodic && !plausibleEpisode(durationMs))
             checkpoint.commitOnPause(canCommit, ::commitPauseCheckpoint)
+            if (ZenStream.authToken != null && !isTrailer) {
+                WatchHistory.updateOffset(applicationContext, metaId, videoId, player.currentPosition, durationMs)
+            }
         } else {
             checkpoint.captureResumeOnPause(playWhenReady = false, finishing = isFinishing)
         }
@@ -3511,6 +3672,7 @@ class PlayerActivity : Screen() {
         super.onStop()
         stopped = true
         if (!::status.isInitialized) return
+        stopHeartbeat()
         main.removeCallbacks(tickTask)
         main.removeCallbacks(progressTask)
         main.removeCallbacks(skipTask)
@@ -3537,6 +3699,9 @@ class PlayerActivity : Screen() {
         opened?.close()
         opened = null
         main.removeCallbacks(loadingTask)
+        torrentioRetryRunnable?.let { main.removeCallbacks(it) }
+        torrentioRetryRunnable = null
+        stopHeartbeat(sendClear = false)
         if (::status.isInitialized) player.release()
         super.onDestroy()
     }

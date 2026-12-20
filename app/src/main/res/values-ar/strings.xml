@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="card_watched">تمت المشاهدة</string>
     <string name="card_progress">تمت مشاهدة %1$d%%</string>
@@ -14,9 +14,9 @@
     <string name="key_exit">خروج</string>
 
     <!-- Updates -->
-    <string name="updates_allow_title">السماح لـ Alder بتثبيت التحديثات</string>
-    <string name="updates_allow_steps">على Fire TV، انتقل إلى الإعدادات › My Fire TV › خيارات المطوّر › تثبيت التطبيقات غير المعروفة، ثم فعّل Alder. على Google TV، انتقل إلى الإعدادات › التطبيقات › الأمان والقيود › مصادر غير معروفة، ثم فعّل Alder. بعد ذلك، اختر تثبيت مرة أخرى.</string>
-    <string name="updates_downloading">جارٍ تنزيل Alder %1$s… سيُغلق Alder لتثبيت التحديث. افتحه من جديد بعد ذلك.</string>
+    <string name="updates_allow_title">السماح لـ ZenStream بتثبيت التحديثات</string>
+    <string name="updates_allow_steps">على Fire TV، انتقل إلى الإعدادات › My Fire TV › خيارات المطوّر › تثبيت التطبيقات غير المعروفة، ثم فعّل ZenStream. على Google TV، انتقل إلى الإعدادات › التطبيقات › الأمان والقيود › مصادر غير معروفة، ثم فعّل ZenStream. بعد ذلك، اختر تثبيت مرة أخرى.</string>
+    <string name="updates_downloading">جارٍ تنزيل ZenStream %1$s… سيُغلق ZenStream لتثبيت التحديث. افتحه من جديد بعد ذلك.</string>
     <string name="updates_download_failed">تعذّر تنزيل التحديث</string>
     <string name="updates_download_failed_desc">تحقّق من اتصال التلفزيون وحاول مرة أخرى من الإعدادات › حول.</string>
 
@@ -30,7 +30,7 @@
     <string name="whats_new_highlights_short">أبرز التغييرات</string>
 
     <!-- Home -->
-    <string name="tab_home">الرئيسية</string>
+    <string name="tab_home">History</string>
     <string name="tab_discover">اكتشف</string>
     <string name="discover_genre">النوع</string>
     <string name="discover_year">العقد</string>
@@ -48,10 +48,10 @@
     <string name="tab_movies">الأفلام</string>
     <string name="tab_live">البث المباشر</string>
     <string name="tab_anime">الأنمي</string>
-    <string name="tab_my_list">My Alder</string>
+    <string name="tab_my_list">My ZenStream</string>
     <string name="nav_profile">الملف الشخصي</string>
     <string name="nav_search">بحث</string>
-    <string name="updates_ready">Alder %1$s جاهز للتثبيت</string>
+    <string name="updates_ready">ZenStream %1$s جاهز للتثبيت</string>
     <string name="updates_ready_desc">هل تريد تثبيته الآن؟ يستغرق ذلك دقيقة وتبقى ملفاتك الشخصية وإعداداتك محفوظة.</string>
     <string name="action_later">لاحقًا</string>
     <string name="action_install">تثبيت</string>
@@ -84,13 +84,13 @@
     <string name="list_sort_name">أبجديًا</string>
     <string name="list_sort_unwatched">غير المشاهَد أولًا</string>
     <string name="list_empty">تظهر هنا العناوين التي تحفظها بزر +</string>
-    <string name="list_empty_movies">لا توجد أفلام في My Alder</string>
-    <string name="list_empty_shows">لا توجد مسلسلات في My Alder</string>
-    <string name="list_empty_unwatched">لا توجد عناوين غير مشاهَدة في My Alder</string>
+    <string name="list_empty_movies">لا توجد أفلام في My ZenStream</string>
+    <string name="list_empty_shows">لا توجد مسلسلات في My ZenStream</string>
+    <string name="list_empty_unwatched">لا توجد عناوين غير مشاهَدة في My ZenStream</string>
     <string name="list_clear_filters">مسح الفلاتر</string>
-    <string name="action_remove_from_list">إزالة من My Alder</string>
+    <string name="action_remove_from_list">إزالة من My ZenStream</string>
     <string name="action_mark_watched">وضع علامة تمت المشاهدة</string>
-    <string name="list_update_failed">تعذّر تحديث My Alder</string>
+    <string name="list_update_failed">تعذّر تحديث My ZenStream</string>
     <string name="check_connection">تحقّق من الاتصال وحاول مرة أخرى.</string>
     <string name="action_choose_source">اختر مصدرًا</string>
     <string name="action_remove_from_continue">إزالة من متابعة المشاهدة</string>
@@ -109,7 +109,7 @@
     <string name="action_more_info">مزيد من المعلومات</string>
     <string name="action_start_over">إعادة من البداية</string>
     <string name="action_trailer">إعلان تشويقي</string>
-    <string name="action_add_to_list">إضافة إلى My Alder</string>
+    <string name="action_add_to_list">إضافة إلى My ZenStream</string>
     <string name="season_specials">حلقات خاصة</string>
     <string name="season_number">الموسم %1$d</string>
     <string name="episode_number">الحلقة %1$d</string>
@@ -217,14 +217,14 @@
     <string name="group_language">اللغة</string>
     <string name="group_storage">التخزين</string>
     <string name="group_about">حول</string>
-    <string name="hint_streams">اختر كيف يعثر Alder على مصدر ويبدأ تشغيله.</string>
+    <string name="hint_streams">اختر كيف يعثر ZenStream على مصدر ويبدأ تشغيله.</string>
     <string name="hint_picture">اختر إعدادات الصورة والصوت التي يدعمها التلفزيون.</string>
     <string name="hint_subtitles">اضبط وقت تشغيل الترجمة ومظهرها.</string>
     <string name="hint_addons">أدر الإضافات المرتبطة بهذا الملف الشخصي.</string>
     <string name="hint_profile">يحتفظ كل ملف شخصي بخياراته الخاصة.</string>
-    <string name="hint_language">اختر لغة واجهة Alder.</string>
+    <string name="hint_language">اختر لغة واجهة ZenStream.</string>
     <string name="hint_storage">التخزين على هذا التلفزيون فقط.</string>
-    <string name="hint_about">حول Alder.</string>
+    <string name="hint_about">حول ZenStream.</string>
     <string name="play_press">عند الضغط على تشغيل</string>
     <string name="play_press_hint">ما يحدث عند اختيار تشغيل أو متابعة. اضغط مطولًا على موافق لعرض كل المصادر.</string>
     <string name="play_best_source">أفضل مصدر</string>
@@ -234,7 +234,7 @@
     <string name="source_list_clean">عرض مبسّط</string>
     <string name="source_list_addon">كما كتبته الإضافة</string>
     <string name="max_quality">أعلى جودة</string>
-    <string name="max_quality_hint">يتجاوز Alder المصادر التي تزيد جودتها على هذا الحد عند اختيار مصدر.</string>
+    <string name="max_quality_hint">يتجاوز ZenStream المصادر التي تزيد جودتها على هذا الحد عند اختيار مصدر.</string>
     <string name="no_limit">بلا حد</string>
     <string name="max_size">أقصى حجم للملف</string>
     <string name="max_size_hint">للاتصالات البطيئة، تستغرق الملفات الكبيرة وقتًا أطول لبدء التشغيل.</string>
@@ -245,24 +245,24 @@
     <string name="release_encode">ملفات مُرمّزة أصغر</string>
     <string name="release_web">إصدارات الويب</string>
     <string name="hdr_choice">HDR وDolby Vision</string>
-    <string name="hdr_choice_hint">اختر أيهما يُفضّل عند توفّر الاثنين. عند الإيقاف، يختار Alder الإصدارات العادية.</string>
+    <string name="hdr_choice_hint">اختر أيهما يُفضّل عند توفّر الاثنين. عند الإيقاف، يختار ZenStream الإصدارات العادية.</string>
     <string name="hdr_dv_first">Dolby Vision أولًا</string>
     <string name="hdr_hdr10_first">HDR10 أولًا</string>
     <string name="frame_rate">مطابقة معدل الإطارات</string>
     <string name="frame_rate_hint">يضبط التلفزيون معدل الإطارات ليتوافق مع الفيلم ويمنع التقطّع عند حركة الكاميرا.</string>
     <string name="audio_output">إخراج الصوت</string>
-    <string name="audio_output_hint">يرسل الوضع التلقائي الصيغ المدعومة إلى جهاز الصوت. عند اختيار PCM، يفكّ Alder ترميز الصوت.</string>
+    <string name="audio_output_hint">يرسل الوضع التلقائي الصيغ المدعومة إلى جهاز الصوت. عند اختيار PCM، يفكّ ZenStream ترميز الصوت.</string>
     <string name="ui_size">حجم النص والملصقات</string>
     <string name="ui_size_hint">يكبّر النص والملصقات والأزرار في كل شاشة لتسهيل رؤيتها من بعيد.</string>
     <string name="ui_size_normal">عادي</string>
     <string name="video_player">مشغّل الفيديو</string>
-    <string name="video_player_hint">اختر التطبيق الذي يشغّل الفيديو. حتى مع تطبيق آخر، يختار Alder المصدر ويحفظ موضع التوقّف.</string>
-    <string name="video_player_alder">Alder</string>
+    <string name="video_player_hint">اختر التطبيق الذي يشغّل الفيديو. حتى مع تطبيق آخر، يختار ZenStream المصدر ويحفظ موضع التوقّف.</string>
+    <string name="video_player_alder">ZenStream</string>
     <string name="player_other_app">يُفتح الفيديو في تطبيق آخر. اضغط على رجوع فيه للعودة.</string>
-    <string name="player_no_other_app">لا يوجد مشغّل فيديو آخر على هذا التلفزيون. يشغّل Alder الفيديو.</string>
+    <string name="player_no_other_app">لا يوجد مشغّل فيديو آخر على هذا التلفزيون. يشغّل ZenStream الفيديو.</string>
     <string name="clear_dialogue_setting_hint">يرفع صوت الحوار فوق الموسيقى والمؤثرات العالية عند استخدام مكبّرات التلفزيون.</string>
     <string name="dubbed">الإصدارات المدبلجة</string>
-    <string name="dubbed_hint">خيار اللغة الأصلية أولًا يؤخّر الإصدارات المدبلجة. يتحقق خيار لغتي أولًا من لغة الصوت في مشغّل Alder قبل التشغيل التلقائي. يمكنك أيضًا اختيار أي مصدر يدويًا.</string>
+    <string name="dubbed_hint">خيار اللغة الأصلية أولًا يؤخّر الإصدارات المدبلجة. يتحقق خيار لغتي أولًا من لغة الصوت في مشغّل ZenStream قبل التشغيل التلقائي. يمكنك أيضًا اختيار أي مصدر يدويًا.</string>
     <string name="dubbed_original">اللغة الأصلية أولًا</string>
     <string name="dubbed_mine">لغتي أولًا</string>
     <string name="subs_default">الترجمة تلقائيًا</string>
@@ -328,7 +328,7 @@
     <string name="episode_badges_aired">المعروضة حديثًا</string>
     <string name="episode_badges_season">الموسم الحالي</string>
     <string name="mdblist_key">مفتاح MDBList</string>
-    <string name="mdblist_key_hint">مفتاح API المجاني من mdblist.com/preferences. يستخدمه Alder لجلب تقييمات Letterboxd فقط.</string>
+    <string name="mdblist_key_hint">مفتاح API المجاني من mdblist.com/preferences. يستخدمه ZenStream لجلب تقييمات Letterboxd فقط.</string>
     <string name="key_not_set">غير مضبوط</string>
     <string name="key_set">ضبط</string>
     <string name="phone_entry_scan">امسح الرمز بهاتف متصل بشبكة Wi-Fi نفسها، ثم ألصق المفتاح على الهاتف.</string>
@@ -346,19 +346,19 @@
     <string name="clear_storage_desc">يزيل هذا الملفات الشخصية المحفوظة والإعدادات والبيانات المؤقتة من هذا التلفزيون. يبقى حساب Stremio قائمًا.</string>
     <string name="action_clear">مسح</string>
     <string name="version">الإصدار %1$s</string>
-    <string name="about_hint">Alder واجهة تلفزيون لحسابك في Stremio.</string>
+    <string name="about_hint">ZenStream واجهة تلفزيون لحسابك في Stremio.</string>
     <string name="about_desc">واجهة تلفزيون لحسابك في Stremio.</string>
     <string name="whats_new_hint">التغييرات في الإصدار المثبّت على هذا التلفزيون.</string>
     <string name="updates">التحديثات</string>
     <string name="updates_checking">جارٍ التحقّق…</string>
-    <string name="updates_hint">تتوفّر إصدارات Alder الجديدة على GitHub.</string>
+    <string name="updates_hint">تتوفّر إصدارات ZenStream الجديدة على GitHub.</string>
     <string name="updates_install">تثبيت %1$s  ›</string>
     <string name="updates_check_failed">تعذّر التحقّق · حاول مرة أخرى  ›</string>
     <string name="updates_up_to_date">لديك أحدث إصدار</string>
     <string name="report_send">إرسال تقرير</string>
     <string name="report_no">لا</string>
-    <string name="report_send_hint">يرسل تفاصيل آخر تعطّل وأنواع الأخطاء الأخيرة ونتائج المحاولات وإصدار Alder وطراز التلفزيون. لا يتضمّن تفاصيل الحساب.</string>
-    <string name="report_crashed_title">توقّف Alder في المرة السابقة</string>
+    <string name="report_send_hint">يرسل تفاصيل آخر تعطّل وأنواع الأخطاء الأخيرة ونتائج المحاولات وإصدار ZenStream وطراز التلفزيون. لا يتضمّن تفاصيل الحساب.</string>
+    <string name="report_crashed_title">توقّف ZenStream في المرة السابقة</string>
     <string name="report_crashed_desc">هل تريد إرسال تقرير للمساعدة في حل المشكلة؟ يتضمّن التقرير تفاصيل التعطّل وأنواع الأخطاء الأخيرة ونتائج المحاولات وطراز التلفزيون.</string>
     <string name="report_sent_title">تم إرسال التقرير</string>
     <string name="report_sent_desc">شكرًا لك. يساعد هذا في حل المشكلة.</string>
@@ -429,7 +429,7 @@
     <string name="streams_tag_hard_subs">ترجمة مدمجة في الصورة</string>
     <string name="no_sources_failed">تعذّر الحصول على مصادر من %1$s. حاول مجددًا أو تحقّق من الإضافة في Stremio.</string>
     <string name="no_sources_torrents">لم يعثر %1$s إلا على ملفات تورنت. يشغّل التلفزيون التورنت عبر خدمة debrid مثل Real-Debrid مرتبطة في إعدادات الإضافة.</string>
-    <string name="no_sources_links">لا يوفّر %1$s إلا روابط تُفتح في متصفح أو على YouTube، ولا يستطيع Alder تشغيلها.</string>
+    <string name="no_sources_links">لا يوفّر %1$s إلا روابط تُفتح في متصفح أو على YouTube، ولا يستطيع ZenStream تشغيلها.</string>
     <plurals name="no_sources_unplayable">
         <item quantity="zero">لا توجد مصادر تتطلّب صيغة فيديو لا يدعمها التلفزيون.</item>
         <item quantity="one">يتطلّب مصدر واحد صيغة فيديو لا يدعمها التلفزيون.</item>
@@ -439,6 +439,7 @@
         <item quantity="other">يتطلّب %1$d مصدر صيغة فيديو لا يدعمها التلفزيون.</item>
     </plurals>
     <string name="no_sources_none">لا توفّر إضافاتك مصادر لهذا العنوان.</string>
+    <string name="no_sources_upcoming">سيتوفر هذا الفيلم في %1$s.</string>
     <string name="failure_refused">رُفض المفتاح أو تسجيل الدخول</string>
     <string name="failure_too_many">طلبات كثيرة جدًا</string>
     <string name="failure_server">مشكلة في الخدمة</string>
@@ -525,19 +526,19 @@
     <string name="profiles_remove_desc">يؤدي هذا إلى تسجيل خروج %1$s من هذا التلفزيون. يبقى حساب Stremio والسجل والإضافات كما هي.</string>
     <string name="profiles_continue">متابعة    →</string>
     <string name="profiles_name_to_continue">أدخل اسمًا للمتابعة.</string>
-    <string name="profiles_welcome">أهلًا بك في Alder</string>
+    <string name="profiles_welcome">أهلًا بك في ZenStream</string>
     <string name="profiles_new">ملف شخصي جديد</string>
     <string name="profiles_name_colour">اختر اسمًا ولونًا لهذا الملف الشخصي.</string>
     <string name="profiles_portrait_colour">لون الصورة</string>
     <string name="profiles_your_name">اسمك</string>
     <string name="profiles_getting_code">جارٍ الحصول على رمز تسجيل الدخول…</string>
     <string name="profiles_back">← رجوع</string>
-    <string name="profiles_connect">ربط Stremio</string>
+    <string name="profiles_connect">ربط ZenStream</string>
     <string name="profiles_signed_out">سجّل Stremio خروج %1$s من هذا التلفزيون. امسح الرمز بهاتف %1$s للاتصال مجددًا. تبقى إعدادات %1$s ورقم PIN محفوظَين.</string>
     <string name="profiles_scan">امسح الرمز بهاتف %1$s. يفتح Stremio ويطلب تسجيل الدخول على هذا التلفزيون.</string>
     <string name="profiles_or_go_to">أو انتقل إلى %1$s وأدخل الرمز</string>
     <string name="profiles_sharing_phone">تستخدمون هاتفًا مشتركًا؟ وافق على رمز كل شخص من هاتفه أو في نافذة تصفّح خاصة. قد يؤدي تسجيل الخروج من Stremio هناك إلى تسجيل خروج هذا التلفزيون أيضًا.</string>
-    <string name="profiles_new_to_stremio">هل تستخدم Stremio لأول مرة؟ أنشئ حسابًا وثبّت إضافاتك في تطبيق Stremio أو على web.stremio.com. يجلب Alder الإضافات إلى التلفزيون.</string>
+    <string name="profiles_new_to_stremio">هل تستخدم Stremio لأول مرة؟ أنشئ حسابًا وثبّت إضافاتك في تطبيق Stremio أو على web.stremio.com. يجلب ZenStream الإضافات إلى التلفزيون.</string>
     <string name="profiles_step">الخطوة %1$d من %2$d</string>
     <string name="profiles_step_sign_in">تسجيل الدخول مجددًا</string>
     <string name="profiles_step_new">ملف شخصي جديد · %1$s</string>
@@ -548,13 +549,13 @@
     <string name="profiles_other_account">استخدام حساب آخر</string>
     <string name="profiles_continue_anyway">متابعة على أي حال</string>
     <string name="profiles_same_account_desc">وافق على الرمز باستخدام حساب %1$s نفسه، من هاتف %1$s أو في نافذة تصفّح خاصة. قد يؤدي تسجيل الخروج من Stremio على الهاتف إلى تسجيل خروج %2$s من هذا التلفزيون.</string>
-    <string name="profiles_continue_to_alder">متابعة إلى Alder</string>
+    <string name="profiles_continue_to_alder">متابعة إلى ZenStream</string>
     <string name="profiles_recommendations">توصيات لـ %1$s</string>
     <string name="profiles_watchly_steps">"1.  امسح الرمز بهاتف %1$s لفتح Watchly\n2.  اربط حساب Stremio الخاص بـ %1$s هناك\n3.  ثبّت الإضافة في حساب Stremio الخاص بـ %1$s\n\nتظهر بعدها أفضل الاختيارات الخاصة بـ %1$s في الرئيسية. يمكنك إكمال هذه الخطوات لاحقًا."</string>
     <string name="profiles_all_set">أصبح كل شيء جاهزًا</string>
     <string name="profiles_ready">الملف الشخصي لـ %1$s جاهز. يمكنك إضافة المزيد من الإضافات لاحقًا في الإعدادات.</string>
     <string name="display_resolution">دقة العرض</string>
-    <string name="display_resolution_hint">اختر دقة التلفزيون التي يعتمد عليها Alder لاختيار المصدر. اختر 4K إذا أبلغ جهاز البث عن 1080p بينما يعرض بدقة 4K.</string>
+    <string name="display_resolution_hint">اختر دقة التلفزيون التي يعتمد عليها ZenStream لاختيار المصدر. اختر 4K إذا أبلغ جهاز البث عن 1080p بينما يعرض بدقة 4K.</string>
     <string name="error_sign_in">سجّل الدخول إلى Stremio مجددًا</string>
     <string name="error_response">استجابة غير صالحة</string>
     <string name="error_missing">لم يعد متاحًا</string>
@@ -581,14 +582,16 @@
     <string name="filmography_failed">تعذّر الحصول على أعمال هذا الشخص</string>
     <string name="trailer_no_app">لا يوجد تطبيق على هذا التلفزيون يمكنه تشغيل الإعلان. ثبّت YouTube لمشاهدته.</string>
     <string name="catalog_incomplete">تعذّر تحميل بعض قوائم العرض</string>
-    <string name="progress_saved_on_tv">تم حفظ تقدّم المشاهدة على هذا التلفزيون. سيحاول Alder مزامنته مجددًا.</string>
+    <string name="progress_saved_on_tv">تم حفظ تقدّم المشاهدة على هذا التلفزيون. سيحاول ZenStream مزامنته مجددًا.</string>
     <string name="library_load_failed">تعذّر تحميل مكتبتك في Stremio</string>
     <string name="filmography_loading">جارٍ البحث عن العناوين…</string>
     <string name="filmography_empty">لم يتم العثور على عناوين أخرى في قوائمك.</string>
     <string name="streams_no_preferred_audio">لا توجد مصادر تطابق لغات التشغيل التلقائي. اختر مصدرًا للمتابعة.</string>
     <string name="audio_fallback">لغة الصوت الاحتياطية</string>
-    <string name="audio_fallback_hint">مع خيار لغتي أولًا، يحاول Alder تشغيل لغتك المفضلة ثم اللغة الاحتياطية ثم الإنجليزية. اختر إيقاف لاستخدام لغتك المفضلة فقط.</string>
+    <string name="audio_fallback_hint">مع خيار لغتي أولًا، يحاول ZenStream تشغيل لغتك المفضلة ثم اللغة الاحتياطية ثم الإنجليزية. اختر إيقاف لاستخدام لغتك المفضلة فقط.</string>
     <string name="failure_preferred_audio">لا يوجد مسار صوتي مدعوم بلغتك المفضلة</string>
     <string name="failure_advice_preferred_audio">اختر مصدرًا يوفر لغة الصوت التي تفضلها.</string>
     <string name="list_added_on">تاريخ الإضافة %1$s</string>
 </resources>
+
+

@@ -1,0 +1,44 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="100dp"
+    android:height="100dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+
+    <!-- Enso: open arc ~315° clockwise (stroke-dasharray="220 30" → 315.1°) -->
+    <!-- Start: (90,50)  End: (78.33, 21.76)  large-arc=1  sweep=1 (clockwise) -->
+    <path
+        android:pathData="M 90,50 A 40,40 0 1 1 78.33,21.76"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="0"
+                android:startY="0"
+                android:endX="100"
+                android:endY="100"
+                android:type="linear">
+                <item android:offset="0" android:color="#FF00d4c8"/>
+                <item android:offset="1" android:color="#FF00ff88"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Play triangle, gradient cyan → green -->
+    <path
+        android:pathData="M 42,35 L 42,65 L 68,50 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="42"
+                android:startY="35"
+                android:endX="68"
+                android:endY="65"
+                android:type="linear">
+                <item android:offset="0" android:color="#FF00d4c8"/>
+                <item android:offset="1" android:color="#FF00ff88"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+
+</vector>

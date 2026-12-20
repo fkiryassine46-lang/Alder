@@ -129,6 +129,12 @@ class AddonsActivity : Screen() {
             val add = row(addons.size, null)
             list.addView(add, LinearLayout.LayoutParams(-1, dp(ROW_H2)).apply { topMargin = dp(8) })
             if (focus == ADD_URL || focused == null) focused = add
+            val notInstalled = SUGGESTED_SUBTITLES.filter { (_, url) -> addons.none { it.transportUrl == url } }
+            if (notInstalled.isNotEmpty()) {
+                list.addView(text(getString(R.string.addons_suggested_subtitles), SMALL, color = TEXT_3).onArt(),
+                    LinearLayout.LayoutParams(-1, -2).apply { leftMargin = dp(8); topMargin = dp(24); bottomMargin = dp(8) })
+                notInstalled.forEach { (n, u) -> list.addView(suggestedRow(n, u), LinearLayout.LayoutParams(-1, dp(ROW_H2))) }
+            }
         }
         if (!loading) focused?.post { focused?.requestFocus() }
     }
@@ -249,7 +255,27 @@ class AddonsActivity : Screen() {
         return failureMessage(title, failure)
     }
 
-    private companion object { const val ADD_URL = "add-url" }
+    private fun suggestedRow(name: String, url: String) = FrameLayout(this).apply {
+        val body = LinearLayout(this@AddonsActivity).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), 0, dp(12), 0)
+            addView(text(name, BODY), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(text(getString(R.string.action_add), SMALL, color = TEXT_3),
+                LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
+        }
+        addView(body, FrameLayout.LayoutParams(-1, -1))
+        addView(divider(), FrameLayout.LayoutParams(-1, dp(1), Gravity.BOTTOM))
+        rowFocus(8)
+        setOnClickListener { install(url) }
+    }
+
+    private companion object {
+        const val ADD_URL = "add-url"
+        val SUGGESTED_SUBTITLES = listOf(
+            "OpenSubtitles" to "https://opensubtitles-v3.strem.io/manifest.json",
+            "SubDL" to "https://7a82163c306e-subdl.baby-beamup.club/manifest.json",
+        )
+    }
 }
 
 internal fun addonShortName(name: String) = name.substringBefore('|').substringBefore('(').trim()

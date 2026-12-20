@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="card_watched">Vu</string>
     <string name="card_progress">%1$d%% vu</string>
@@ -14,9 +14,9 @@
     <string name="key_exit">Quitter</string>
 
     <!-- Updates -->
-    <string name="updates_allow_title">Autoriser Alder à installer des mises à jour</string>
-    <string name="updates_allow_steps">Sur Fire TV : Paramètres › Mon Fire TV › Options pour les développeurs › Installer des applis inconnues, puis activez Alder. Sur Google TV : Paramètres › Applis › Sécurité et restrictions › Sources inconnues, puis activez Alder. Sélectionnez ensuite Installer à nouveau.</string>
-    <string name="updates_downloading">Téléchargement d’Alder %1$s… Alder se ferme pour se mettre à jour. Rouvrez-le ensuite.</string>
+    <string name="updates_allow_title">Autoriser ZenStream à installer des mises à jour</string>
+    <string name="updates_allow_steps">Sur Fire TV : Paramètres › Mon Fire TV › Options pour les développeurs › Installer des applis inconnues, puis activez ZenStream. Sur Google TV : Paramètres › Applis › Sécurité et restrictions › Sources inconnues, puis activez ZenStream. Sélectionnez ensuite Installer à nouveau.</string>
+    <string name="updates_downloading">Téléchargement d’ZenStream %1$s… ZenStream se ferme pour se mettre à jour. Rouvrez-le ensuite.</string>
     <string name="updates_download_failed">Impossible de télécharger la mise à jour</string>
     <string name="updates_download_failed_desc">Vérifiez la connexion du téléviseur et réessayez depuis Paramètres › À propos.</string>
 
@@ -30,12 +30,12 @@
     <string name="whats_new_highlights_short">Temps forts</string>
 
     <!-- Home -->
-    <string name="tab_home">Accueil</string>
+    <string name="tab_home">History</string>
     <string name="tab_discover">Découvrir</string>
     <string name="discover_genre">Genre</string>
-    <string name="discover_year">Décennie</string>
+    <string name="discover_year">Année</string>
     <string name="discover_all_genres">Tous les genres</string>
-    <string name="discover_all_decades">Toutes les décennies</string>
+    <string name="discover_all_decades">Toutes les années</string>
     <string name="discover_all_services">Tous les services</string>
     <string name="discover_before_1980">Avant 1980</string>
     <string name="discover_on">Service</string>
@@ -48,10 +48,10 @@
     <string name="tab_movies">Films</string>
     <string name="tab_live">Direct</string>
     <string name="tab_anime">Animés</string>
-    <string name="tab_my_list">My Alder</string>
+    <string name="tab_my_list">My ZenStream</string>
     <string name="nav_profile">Profil</string>
     <string name="nav_search">Rechercher</string>
-    <string name="updates_ready">Alder %1$s est prêt</string>
+    <string name="updates_ready">ZenStream %1$s est prêt</string>
     <string name="updates_ready_desc">L’installer maintenant ? Cela prend une minute, et vos profils et paramètres sont conservés.</string>
     <string name="action_later">Plus tard</string>
     <string name="action_install">Installer</string>
@@ -80,13 +80,13 @@
     <string name="list_sort_name">A–Z</string>
     <string name="list_sort_unwatched">Non vus d’abord</string>
     <string name="list_empty">Les titres que vous enregistrez avec + apparaissent ici</string>
-    <string name="list_empty_movies">Aucun film dans My Alder</string>
-    <string name="list_empty_shows">Aucune série dans My Alder</string>
-    <string name="list_empty_unwatched">Aucun titre non vu dans My Alder</string>
+    <string name="list_empty_movies">Aucun film dans My ZenStream</string>
+    <string name="list_empty_shows">Aucune série dans My ZenStream</string>
+    <string name="list_empty_unwatched">Aucun titre non vu dans My ZenStream</string>
     <string name="list_clear_filters">Effacer les filtres</string>
-    <string name="action_remove_from_list">Retirer de My Alder</string>
+    <string name="action_remove_from_list">Retirer de My ZenStream</string>
     <string name="action_mark_watched">Marquer comme vu</string>
-    <string name="list_update_failed">Impossible de mettre à jour My Alder</string>
+    <string name="list_update_failed">Impossible de mettre à jour My ZenStream</string>
     <string name="check_connection">Vérifiez la connexion et réessayez.</string>
     <string name="action_choose_source">Choisir une source</string>
     <string name="action_remove_from_continue">Retirer de Reprendre</string>
@@ -105,7 +105,7 @@
     <string name="action_more_info">Plus d’infos</string>
     <string name="action_start_over">Reprendre au début</string>
     <string name="action_trailer">Bande-annonce</string>
-    <string name="action_add_to_list">Ajouter à My Alder</string>
+    <string name="action_add_to_list">Ajouter à My ZenStream</string>
     <string name="season_specials">Épisodes spéciaux</string>
     <string name="season_number">Saison %1$d</string>
     <string name="episode_number">Épisode %1$d</string>
@@ -205,6 +205,7 @@
 
     <!-- Settings -->
     <string name="settings_title">Paramètres</string>
+    <string name="zenstream_pick_country">Tendances par pays</string>
     <string name="group_streams">Sources</string>
     <string name="group_picture">Image et son</string>
     <string name="group_subtitles">Sous-titres</string>
@@ -213,14 +214,16 @@
     <string name="group_language">Langue</string>
     <string name="group_storage">Stockage</string>
     <string name="group_about">À propos</string>
-    <string name="hint_streams">Choisissez comment Alder trouve et lance une source.</string>
+    <string name="hint_streams">Choisissez comment ZenStream trouve et lance une source.</string>
     <string name="hint_picture">Choisissez l’image et le son que ce téléviseur peut lire.</string>
     <string name="hint_subtitles">Réglez le démarrage et l’apparence des sous-titres.</string>
     <string name="hint_addons">Gérez les extensions liées à ce profil.</string>
     <string name="hint_profile">Les choix du profil restent propres à la personne qui regarde.</string>
-    <string name="hint_language">Choisissez la langue d’Alder.</string>
+    <string name="group_switch_country">Pays</string>
+    <string name="hint_switch_country">Sélectionnez votre pays pour le contenu tendance</string>
+    <string name="hint_language">Choisissez la langue d’ZenStream.</string>
     <string name="hint_storage">Stockage sur ce téléviseur uniquement.</string>
-    <string name="hint_about">À propos d’Alder.</string>
+    <string name="hint_about">À propos d’ZenStream.</string>
     <string name="play_press">Quand j’appuie sur Lecture</string>
     <string name="play_press_hint">Ce que font Lecture et Reprendre. Maintenir OK affiche toujours toutes les sources.</string>
     <string name="play_best_source">Meilleure source</string>
@@ -247,18 +250,18 @@
     <string name="frame_rate">Adapter la fréquence d’images</string>
     <string name="frame_rate_hint">Le téléviseur adopte la fréquence du film pour que les panoramiques ne saccadent pas.</string>
     <string name="audio_output">Sortie audio</string>
-    <string name="audio_output_hint">Auto envoie les formats compatibles à votre appareil audio. PCM décode le son dans Alder.</string>
+    <string name="audio_output_hint">Auto envoie les formats compatibles à votre appareil audio. PCM décode le son dans ZenStream.</string>
     <string name="ui_size">Taille du texte et des affiches</string>
     <string name="ui_size_hint">Agrandit le texte, les affiches et les boutons sur tous les écrans, pour un téléviseur loin de votre place.</string>
     <string name="ui_size_normal">Normale</string>
     <string name="video_player">Lecteur vidéo</string>
-    <string name="video_player_hint">Choisissez l’app qui lit vos vidéos. Avec une autre app, Alder choisit toujours la source et enregistre l’endroit où vous vous arrêtez.</string>
-    <string name="video_player_alder">Alder</string>
+    <string name="video_player_hint">Choisissez l’app qui lit vos vidéos. Avec une autre app, ZenStream choisit toujours la source et enregistre l’endroit où vous vous arrêtez.</string>
+    <string name="video_player_alder">ZenStream</string>
     <string name="player_other_app">Lecture dans une autre app. Appuyez sur Retour dans celle-ci pour revenir.</string>
-    <string name="player_no_other_app">Aucun autre lecteur vidéo sur ce téléviseur. Alder lit la vidéo.</string>
+    <string name="player_no_other_app">Aucun autre lecteur vidéo sur ce téléviseur. ZenStream lit la vidéo.</string>
     <string name="clear_dialogue_setting_hint">Fait ressortir les voix par-dessus la musique et les effets forts sur les haut-parleurs du téléviseur.</string>
     <string name="dubbed">Versions doublées</string>
-    <string name="dubbed_hint">VO d’abord place les versions doublées en dernier. Ma langue d’abord vérifie la langue audio dans le lecteur Alder avant la lecture automatique. Vous pouvez toujours choisir une source.</string>
+    <string name="dubbed_hint">VO d’abord place les versions doublées en dernier. Ma langue d’abord vérifie la langue audio dans le lecteur ZenStream avant la lecture automatique. Vous pouvez toujours choisir une source.</string>
     <string name="dubbed_original">VO d’abord</string>
     <string name="dubbed_mine">Ma langue d’abord</string>
     <string name="subs_default">Sous-titres par défaut</string>
@@ -324,7 +327,7 @@
     <string name="episode_badges_aired">Nouvellement diffusés</string>
     <string name="episode_badges_season">Saison en cours</string>
     <string name="mdblist_key">Clé MDBList</string>
-    <string name="mdblist_key_hint">Votre clé d’API gratuite sur mdblist.com/preferences. Alder l’utilise uniquement pour les notes Letterboxd.</string>
+    <string name="mdblist_key_hint">Votre clé d’API gratuite sur mdblist.com/preferences. ZenStream l’utilise uniquement pour les notes Letterboxd.</string>
     <string name="key_not_set">Non définie</string>
     <string name="key_set">Définie</string>
     <string name="phone_entry_scan">Scannez avec un téléphone sur le même Wi-Fi que ce téléviseur, puis collez-y la clé.</string>
@@ -342,19 +345,19 @@
     <string name="clear_storage_desc">Cela supprime les profils, paramètres et données en cache de ce téléviseur. Votre compte Stremio n’est pas supprimé.</string>
     <string name="action_clear">Effacer</string>
     <string name="version">Version %1$s</string>
-    <string name="about_hint">Alder est une interface TV pour votre compte Stremio.</string>
+    <string name="about_hint">ZenStream est une interface TV pour votre compte Stremio.</string>
     <string name="about_desc">Une interface TV pour votre compte Stremio.</string>
     <string name="whats_new_hint">Les modifications de la version installée sur ce téléviseur.</string>
     <string name="updates">Mises à jour</string>
     <string name="updates_checking">Vérification…</string>
-    <string name="updates_hint">Les nouvelles versions viennent des publications d’Alder sur GitHub.</string>
+    <string name="updates_hint">Les nouvelles versions viennent des publications d’ZenStream sur GitHub.</string>
     <string name="updates_install">Installer %1$s  ›</string>
     <string name="updates_check_failed">Vérification impossible · Réessayer  ›</string>
     <string name="updates_up_to_date">À jour</string>
     <string name="report_send">Envoyer le rapport</string>
     <string name="report_no">Non</string>
-    <string name="report_send_hint">Envoie le dernier plantage, les types d’erreurs récentes et les résultats des nouvelles tentatives, la version d’Alder et le modèle du téléviseur. Aucune donnée de compte.</string>
-    <string name="report_crashed_title">Alder s’est arrêté la dernière fois</string>
+    <string name="report_send_hint">Envoie le dernier plantage, les types d’erreurs récentes et les résultats des nouvelles tentatives, la version d’ZenStream et le modèle du téléviseur. Aucune donnée de compte.</string>
+    <string name="report_crashed_title">ZenStream s’est arrêté la dernière fois</string>
     <string name="report_crashed_desc">Envoyer un rapport pour aider à corriger le problème ? Il contient le plantage, les types d’erreurs récentes et les résultats des nouvelles tentatives, ainsi que le modèle du téléviseur.</string>
     <string name="report_sent_title">Rapport envoyé</string>
     <string name="report_sent_desc">Merci. Cela aide à corriger le problème.</string>
@@ -419,13 +422,14 @@
     <string name="streams_tag_hard_subs">Sous-titres incrustés</string>
     <string name="no_sources_failed">Impossible d’obtenir des sources de %1$s. Réessayez, ou vérifiez l’extension dans Stremio.</string>
     <string name="no_sources_torrents">%1$s n’a trouvé que des torrents. Un téléviseur lit les torrents via un service debrid, comme Real-Debrid, connecté dans les paramètres de l’extension.</string>
-    <string name="no_sources_links">%1$s n’a que des liens qui s’ouvrent dans un navigateur ou sur YouTube, qu’Alder ne peut pas lire.</string>
+    <string name="no_sources_links">%1$s n’a que des liens qui s’ouvrent dans un navigateur ou sur YouTube, qu’ZenStream ne peut pas lire.</string>
     <plurals name="no_sources_unplayable">
         <item quantity="one">%1$d source nécessite un format vidéo que ce téléviseur ne peut pas décoder.</item>
         <item quantity="many">%1$d sources nécessitent un format vidéo que ce téléviseur ne peut pas décoder.</item>
         <item quantity="other">%1$d sources nécessitent un format vidéo que ce téléviseur ne peut pas décoder.</item>
     </plurals>
     <string name="no_sources_none">Vos extensions n’ont aucune source pour ce titre.</string>
+    <string name="no_sources_upcoming">Ce film sera disponible le %1$s.</string>
     <string name="failure_refused">clé ou connexion refusée</string>
     <string name="failure_too_many">trop de requêtes</string>
     <string name="failure_server">rencontre des problèmes</string>
@@ -512,19 +516,19 @@
     <string name="profiles_remove_desc">Cela déconnecte %1$s sur ce téléviseur. Son compte Stremio, son historique et ses extensions ne changent pas.</string>
     <string name="profiles_continue">Continuer    →</string>
     <string name="profiles_name_to_continue">Saisissez un nom pour continuer.</string>
-    <string name="profiles_welcome">Bienvenue dans Alder</string>
+    <string name="profiles_welcome">Bienvenue dans ZenStream</string>
     <string name="profiles_new">Nouveau profil</string>
     <string name="profiles_name_colour">Donnez un nom et une couleur à ce profil.</string>
     <string name="profiles_portrait_colour">Couleur du portrait</string>
     <string name="profiles_your_name">Votre nom</string>
     <string name="profiles_getting_code">Obtention d’un code de connexion…</string>
     <string name="profiles_back">← Retour</string>
-    <string name="profiles_connect">Connecter Stremio</string>
+    <string name="profiles_connect">Connecter ZenStream</string>
     <string name="profiles_signed_out">Stremio a déconnecté %1$s de ce téléviseur. Scannez avec le téléphone de %1$s pour vous reconnecter. Les paramètres et le code PIN de %1$s sont conservés.</string>
     <string name="profiles_scan">Scannez avec le téléphone de %1$s. Stremio s’ouvre et demande à connecter ce téléviseur.</string>
     <string name="profiles_or_go_to">Ou allez sur %1$s et saisissez</string>
     <string name="profiles_sharing_phone">Un seul téléphone ? Validez le code de chaque personne sur son propre téléphone ou dans une fenêtre de navigation privée. Se déconnecter de Stremio là-bas peut aussi déconnecter ce téléviseur.</string>
-    <string name="profiles_new_to_stremio">Nouveau sur Stremio ? Créez un compte et ajoutez vos extensions dans l’appli Stremio ou sur web.stremio.com. Alder les amène sur le téléviseur.</string>
+    <string name="profiles_new_to_stremio">Nouveau sur Stremio ? Créez un compte et ajoutez vos extensions dans l’appli Stremio ou sur web.stremio.com. ZenStream les amène sur le téléviseur.</string>
     <string name="profiles_step">étape %1$d sur %2$d</string>
     <string name="profiles_step_sign_in">reconnexion</string>
     <string name="profiles_step_new">Nouveau profil · %1$s</string>
@@ -535,14 +539,14 @@
     <string name="profiles_other_account">Utiliser un autre compte</string>
     <string name="profiles_continue_anyway">Continuer quand même</string>
     <string name="profiles_same_account_desc">Validez le code avec le compte de %1$s : sur le téléphone de %1$s ou dans une fenêtre de navigation privée. Se déconnecter de Stremio sur le téléphone peut déconnecter %2$s de ce téléviseur.</string>
-    <string name="profiles_continue_to_alder">Continuer vers Alder</string>
+    <string name="profiles_continue_to_alder">Continuer vers ZenStream</string>
     <string name="profiles_recommendations">Recommandations pour %1$s</string>
     <string name="profiles_watchly_steps">"1.  Scannez avec le téléphone de %1$s pour ouvrir Watchly\n2.  Connectez-y le compte Stremio de %1$s\n3.  Installez-la sur le compte Stremio de %1$s\n\nLes sélections de %1$s apparaîtront ensuite sur l’Accueil. Vous pouvez terminer plus tard."</string>
     <string name="profiles_all_set">Tout est prêt</string>
     <string name="profiles_ready">Le profil de %1$s est prêt. Vous pourrez ajouter d’autres extensions plus tard dans Paramètres.</string>
     <string name="time_left_under_minute">Moins de 1 min restante</string>
     <string name="display_resolution">Résolution de l’écran</string>
-    <string name="display_resolution_hint">Choisissez la résolution du téléviseur utilisée par Alder pour sélectionner une source. Choisissez 4K si votre boîtier indique 1080p mais diffuse en 4K.</string>
+    <string name="display_resolution_hint">Choisissez la résolution du téléviseur utilisée par ZenStream pour sélectionner une source. Choisissez 4K si votre boîtier indique 1080p mais diffuse en 4K.</string>
     <string name="error_sign_in">reconnectez-vous à Stremio</string>
     <string name="error_response">réponse non valide</string>
     <string name="error_missing">plus disponible</string>
@@ -569,14 +573,16 @@
     <string name="filmography_failed">Impossible d\'obtenir les titres de cette personne</string>
     <string name="trailer_no_app">Aucune application de ce téléviseur ne peut lire la bande-annonce. Installez YouTube pour la regarder.</string>
     <string name="catalog_incomplete">Impossible de charger certains catalogues</string>
-    <string name="progress_saved_on_tv">La progression est enregistrée sur cette TV. Alder réessaiera de la synchroniser.</string>
+    <string name="progress_saved_on_tv">La progression est enregistrée sur cette TV. ZenStream réessaiera de la synchroniser.</string>
     <string name="library_load_failed">Impossible de charger votre bibliothèque Stremio</string>
     <string name="filmography_loading">Recherche de titres…</string>
     <string name="filmography_empty">Aucun autre titre trouvé dans vos catalogues.</string>
     <string name="streams_no_preferred_audio">Aucune source ne correspond aux langues choisies pour la lecture automatique. Choisissez une source pour continuer.</string>
     <string name="audio_fallback">Langue audio de secours</string>
-    <string name="audio_fallback_hint">Avec Ma langue d’abord, Alder essaie votre langue, cette langue de secours, puis l’anglais. Sélectionnez Désactivé pour utiliser uniquement votre langue.</string>
+    <string name="audio_fallback_hint">Avec Ma langue d’abord, ZenStream essaie votre langue, cette langue de secours, puis l’anglais. Sélectionnez Désactivé pour utiliser uniquement votre langue.</string>
     <string name="failure_preferred_audio">aucune piste audio prise en charge dans votre langue préférée</string>
     <string name="failure_advice_preferred_audio">Choisissez une source avec votre langue audio.</string>
     <string name="list_added_on">Ajouté le %1$s</string>
 </resources>
+
+

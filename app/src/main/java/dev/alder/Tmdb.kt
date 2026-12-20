@@ -12,6 +12,8 @@ object Tmdb {
     private val memoryCache = ConcurrentHashMap<String, List<CastMember>>()
     private val creditsCache = ConcurrentHashMap<String, Set<String>>()
     private val similarCache = ConcurrentHashMap<String, List<Meta>>()
+    internal val svcNameByImdb = ConcurrentHashMap<String, String>()
+    private val providerSemaphore = java.util.concurrent.Semaphore(3)
 
     fun cast(imdbId: String, type: String): List<CastMember> {
         if (!imdbId.startsWith("tt")) return emptyList()
@@ -70,6 +72,31 @@ object Tmdb {
         }.getOrDefault(emptyList())
     }
 
+    fun fetchProviderName(imdbId: String, type: String): String? {
+        if (!imdbId.startsWith("tt")) return null
+        providerSemaphore.acquireUninterruptibly()
+        try { val series = type == "series"
+        val media = if (series) "tv" else "movie"
+        return runCatching {
+            val findUrl = "$BASE/find/$imdbId?api_key=$KEY&external_source=imdb_id"
+            val findJson = JSONObject(Http.get(findUrl, keep = true))
+            val primaryKey = if (series) "tv_results" else "movie_results"
+            val fallbackKey = if (series) "movie_results" else "tv_results"
+            val target = findJson.optJSONArray(primaryKey)?.optJSONObject(0)
+                ?: findJson.optJSONArray(fallbackKey)?.optJSONObject(0)
+                ?: return null
+            val tmdbId = target.optInt("id").takeIf { it > 0 } ?: return null
+            val actualMedia = if (target.has("title")) "movie" else "tv"
+            val providersJson = JSONObject(Http.get("$BASE/$actualMedia/$tmdbId/watch/providers?api_key=$KEY", keep = true))
+            val results = providersJson.optJSONObject("results") ?: return null
+            val providers = listOf("US", "FR", "GB").firstNotNullOfOrNull { r ->
+                results.optJSONObject(r)?.let { d -> d.optJSONArray("flatrate") ?: d.optJSONArray("subscription") ?: d.optJSONArray("ads") ?: d.optJSONArray("free") }
+            } ?: return null
+            providers.optJSONObject(0)?.optString("provider_name")?.takeIf { it.isNotEmpty() }
+        }.getOrNull()
+        } finally { providerSemaphore.release() }
+    }
+
     /**
      * Resolves credited movie and TV titles for a person from TMDB to filter out search false-positives.
      */
@@ -123,7 +150,7 @@ object Tmdb {
     private val pool = java.util.concurrent.Executors.newFixedThreadPool(8)
     private val language get() = java.util.Locale.getDefault().toLanguageTag()
     /** The TV's country, for "On Netflix" (streaming services differ by country); TMDB is told nothing else. */
-    val region: String get() = java.util.Locale.getDefault().country.ifEmpty { "US" }
+    val region: String get() = ZenStream.tmdbRegion?.takeIf { it.length == 2 } ?: java.util.Locale.getDefault().country.ifEmpty { "US" }
 
     /** TMDB's genres for films or shows ("movie" or "tv"), in the TV's language: id to name. */
     fun genres(media: String): List<Pair<Int, String>> =
@@ -197,6 +224,79 @@ object Tmdb {
                 imdb?.takeIf { it != imdbId }?.let { discoverMeta(t, it, media == "movie", genreNames) }
             }.also { if (it.isNotEmpty()) similarCache[cacheKey] = it }
         }.getOrDefault(emptyList())
+    }
+
+    /** Returns the earliest upcoming release date for this title (digital, physical or theatrical), null if already out. */
+    fun releaseDate(imdbId: String, type: String): String? {
+        if (!imdbId.startsWith("tt")) return null
+        return runCatching {
+            val findUrl = "$BASE/find/$imdbId?api_key=$KEY&external_source=imdb_id"
+            val findJson = JSONObject(Http.get(findUrl, keep = true, timeoutMs = 8_000))
+            val isMovie = type != "series"
+            val target = findJson.optJSONArray(if (isMovie) "movie_results" else "tv_results")?.optJSONObject(0)
+                ?: findJson.optJSONArray(if (isMovie) "tv_results" else "movie_results")?.optJSONObject(0)
+                ?: return null
+            val tmdbId = target.optInt("id").takeIf { it > 0 } ?: return null
+            val media = if (target.has("title")) "movie" else "tv"
+            val today = java.util.Date()
+            val parseSdf = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            val displaySdf = java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale.getDefault())
+            if (media == "movie") {
+                // Check all release dates (theatrical=3, digital=4, physical=5, TV=6)
+                val datesUrl = "$BASE/movie/$tmdbId/release_dates?api_key=$KEY"
+                val datesJson = runCatching { JSONObject(Http.get(datesUrl, keep = true, timeoutMs = 8_000)) }.getOrNull()
+                val futures = mutableListOf<java.util.Date>()
+                if (datesJson != null) {
+                    val results = datesJson.optJSONArray("results")
+                    if (results != null) for (i in 0 until results.length()) {
+                        val relDates = results.getJSONObject(i).optJSONArray("release_dates") ?: continue
+                        for (j in 0 until relDates.length()) {
+                            val rd = relDates.getJSONObject(j)
+                            if (rd.optInt("type", 0) < 3) continue
+                            val d = runCatching { parseSdf.parse(rd.optString("release_date").take(10)) }.getOrNull() ?: continue
+                            if (d.after(today)) futures.add(d)
+                        }
+                    }
+                }
+                futures.minOrNull()?.let { return displaySdf.format(it) }
+            }
+            // TV or no future release dates found in release_dates: fall back to main date
+            val detailUrl = "$BASE/$media/$tmdbId?api_key=$KEY"
+            val detail = JSONObject(Http.get(detailUrl, keep = true, timeoutMs = 8_000))
+            val dateStr = if (media == "movie") detail.optString("release_date") else detail.optString("first_air_date")
+            if (dateStr.isNullOrBlank() || dateStr.length < 10) return null
+            val release = runCatching { parseSdf.parse(dateStr.take(10)) }.getOrNull() ?: return null
+            if (!release.after(today)) return null
+            displaySdf.format(release)
+        }.getOrNull()
+    }
+
+    fun search(query: String): List<Meta> {
+        val lang = language
+        val genreMap = runCatching { (genres("movie") + genres("tv")).toMap() }.getOrDefault(emptyMap())
+        fun fetchType(media: String, movie: Boolean): List<Meta> {
+            val raw = mutableListOf<JSONObject>()
+            for (page in 1..2) {
+                val url = "$BASE/search/$media?api_key=$KEY&query=${android.net.Uri.encode(query)}&page=$page&language=$lang&include_adult=false"
+                val answer = runCatching { JSONObject(Http.get(url, keep = true, timeoutMs = 8_000)) }.getOrNull() ?: break
+                val found = answer.optJSONArray("results").objects()
+                if (found.isEmpty()) break
+                raw.addAll(found)
+                if (page >= answer.optInt("total_pages", 1)) break
+            }
+            val ids = pool.invokeAll(raw.map { t ->
+                java.util.concurrent.Callable {
+                    runCatching {
+                        JSONObject(Http.get("$BASE/$media/${t.optInt("id")}/external_ids?api_key=$KEY", keep = true, timeoutMs = 5_000)).text("imdb_id")
+                    }.getOrNull()?.takeIf { it.startsWith("tt") }
+                }
+            }, 20, java.util.concurrent.TimeUnit.SECONDS).map { runCatching { it.get() }.getOrNull() }
+            return raw.zip(ids).mapNotNull { (t, imdb) -> imdb?.let { discoverMeta(t, it, movie, genreMap) } }
+        }
+        val mf = pool.submit<List<Meta>> { runCatching { fetchType("movie", true) }.getOrDefault(emptyList()) }
+        val sf = pool.submit<List<Meta>> { runCatching { fetchType("tv", false) }.getOrDefault(emptyList()) }
+        return runCatching { mf.get(25, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList()) +
+               runCatching { sf.get(25, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
     }
 
     // ---------- Titles in the viewer's language: Cinemeta speaks only English ----------
@@ -290,7 +390,7 @@ internal fun discoverUrl(q: DiscoverQuery, page: Int, region: String, language: 
         q.decade == 0 -> params["$date.lte"] = "1979-12-31"
         q.decade != null -> { params["$date.gte"] = "${q.decade}-01-01"; params["$date.lte"] = "${q.decade + 9}-12-31" }
     }
-    if (q.service != null) { params["with_watch_providers"] = "${q.service}"; params["watch_region"] = region }
+    if (q.service != null) { params["with_watch_providers"] = "${q.service}"; params["watch_region"] = "US" }
     when (q.sort) {
         "top" -> { params["sort_by"] = "vote_average.desc"; params["vote_count.gte"] = "300" }
         "new" -> {
@@ -298,7 +398,8 @@ internal fun discoverUrl(q: DiscoverQuery, page: Int, region: String, language: 
             val lte = params["$date.lte"]
             if (lte == null || lte > today) params["$date.lte"] = today // not yet out: nothing to play
         }
-        else -> params["sort_by"] = "popularity.desc"
+        else -> if (q.year == null && q.decade == null) params["sort_by"] = "$date.desc"
+               else params["sort_by"] = "popularity.desc"
     }
     return "https://api.themoviedb.org/3/discover/${q.media}?" +
         params.entries.filter { it.value != null }.joinToString("&") { (k, v) -> "$k=${java.net.URLEncoder.encode(v, "UTF-8")}" }
@@ -356,3 +457,4 @@ internal fun applyEpisodes(videos: List<JSONObject>, season: Int, answer: JSONOb
         e.text("overview")?.let { v.put("overview", it) }
     }
 }
+

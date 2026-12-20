@@ -1,4 +1,4 @@
-package dev.alder
+﻿package dev.alder
 
 import android.app.Activity
 import android.content.Context
@@ -107,15 +107,17 @@ abstract class Screen : Activity() {
     /** The Stremio account of the profile in use. */
     protected val authKey: String? get() = Profiles.active(this)?.authKey
 
-    /** The Settings › Text and poster size this screen was built with; a different one rebuilds it (see onResume). */
+    /** The Settings � Text and poster size this screen was built with; a different one rebuilds it (see onResume). */
     private var builtScale = 1f
+    private var builtTheme = 0
 
     /**
-     * Settings › Language › App language, for TVs without Android 13's per-app language page (it applies it itself),
-     * and Settings › Text and poster size: the screen's density grows, so text, posters, glass and spacing all grow
+     * Settings � Language � App language, for TVs without Android 13's per-app language page (it applies it itself),
+     * and Settings � Text and poster size: the screen's density grows, so text, posters, glass and spacing all grow
      * together and keep the House Lights proportions (rows show fewer posters, each one bigger).
      */
     override fun attachBaseContext(newBase: Context) {
+        Settings.applyDefaultsIfNeeded(newBase)
         val config = android.content.res.Configuration(newBase.resources.configuration)
         var changed = false
         if (android.os.Build.VERSION.SDK_INT < 33) {
@@ -125,6 +127,8 @@ abstract class Screen : Activity() {
             if (lang.isNotEmpty()) { config.setLocale(locale); changed = true }
         }
         builtScale = Settings.uiScale(newBase)
+        builtTheme = Settings.themeColor(newBase); TUNGSTEN = builtTheme
+        BASE = Settings.themeBase(newBase)
         if (builtScale != 1f) { config.densityDpi = (config.densityDpi * builtScale).toInt(); changed = true }
         super.attachBaseContext(if (changed) newBase.createConfigurationContext(config) else newBase)
     }
@@ -132,6 +136,7 @@ abstract class Screen : Activity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         if (Http.saved != null) return
+        Settings.applyLanguageDefaultIfNeeded(this)
         // Pictures load many at a time from a few hosts: keep enough connections open to reuse (Android keeps 5).
         System.setProperty("http.maxConnections", "16")
         // Disk cache for pictures (and anything else whose server allows caching), and last time's answers.
@@ -176,7 +181,8 @@ abstract class Screen : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (Settings.uiScale(this) != builtScale) return recreate() // the size changed while this screen was behind
+        if (Settings.uiScale(this) != builtScale) return recreate()
+        if (Settings.themeColor(this) != builtTheme) return recreate() // the size changed while this screen was behind
         val release = pendingInstall ?: return
         pendingInstall = null
         if (Updates.canInstall(this)) installUpdate(release)
@@ -346,7 +352,7 @@ abstract class Screen : Activity() {
     protected fun pill(words: Int, icon: Int = 0): TextView = pill(getString(words), icon)
 
     /**
-     * Compact 38 dp glass circle button for secondary title actions (+, ✓, ↺, ⓘ, trailer).
+     * Compact 38 dp glass circle button for secondary title actions (+, ?, ?, ?, trailer).
      * Focus brightens the glass face and icon without outlines or rings; [onFocus] lets the caller show a label below.
      */
     protected fun iconButton(
@@ -394,7 +400,7 @@ abstract class Screen : Activity() {
                     canvas.drawLine(cx - r, cy, cx + r, cy, strokePaint)
                     canvas.drawLine(cx, cy - r, cx, cy + r, strokePaint)
                 }
-                "✓" -> {
+                "?" -> {
                     strokePaint.strokeWidth = 1.8f * d
                     glyphPath.reset()
                     glyphPath.moveTo(cx - 5f * d, cy + 0.3f * d)
@@ -402,7 +408,7 @@ abstract class Screen : Activity() {
                     glyphPath.lineTo(cx + 5.2f * d, cy - 3.4f * d)
                     canvas.drawPath(glyphPath, strokePaint)
                 }
-                "↺" -> {
+                "?" -> {
                     val r = 5.8f * d
                     strokePaint.strokeWidth = 1.6f * d
                     canvas.drawArc(RectF(cx - r, cy - r, cx + r, cy + r), -135f, 285f, false, strokePaint)
@@ -414,7 +420,7 @@ abstract class Screen : Activity() {
                     glyphPath.lineTo(ax + 3.2f * d, ay + 0.4f * d)
                     canvas.drawPath(glyphPath, strokePaint)
                 }
-                "ⓘ" -> {
+                "?" -> {
                     val r = 6.8f * d
                     strokePaint.strokeWidth = 1.5f * d
                     canvas.drawCircle(cx, cy, r, strokePaint)
@@ -501,7 +507,7 @@ abstract class Screen : Activity() {
         if (on) generateSequence(parent as? android.view.ViewGroup) { it.parent as? android.view.ViewGroup }
             .takeWhile { it !is android.widget.ScrollView && it !is android.widget.HorizontalScrollView && it !is android.widget.AbsListView }
             .forEach { it.clipChildren = false; it.clipToPadding = false }
-        return animate().scaleX(if (on) by else 1f).scaleY(if (on) by else 1f).setDuration(FOCUS_MS)
+        return animate().scaleX(if (on) by else 1f).scaleY(if (on) by else 1f).setDuration(if (IS_FIRE_TV) 0L else FOCUS_MS)
             .setInterpolator(EASE_OUT)
     }
 
@@ -556,7 +562,7 @@ abstract class Screen : Activity() {
     protected fun TextView.select(label: String, selected: Boolean) {
         isSelected = selected
         setTextColor(if (selected) TEXT else TEXT_2)
-        text = if (!selected) label else android.text.SpannableString("•  $label").apply {
+        text = if (!selected) label else android.text.SpannableString("\u2022  $label").apply {
             setSpan(android.text.style.ForegroundColorSpan(TUNGSTEN), 0, 1, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
@@ -589,12 +595,12 @@ abstract class Screen : Activity() {
     /** A hairline under a list row. */
     protected fun divider() = View(this).apply { setBackgroundColor(GLASS_EDGE) }
 
-    /** Alder's mark beside the serif "Alder": top left of the picker and sign-in, and Settings › About. */
+    /** ZenStream mark beside the wordmark: top left of the picker and sign-in, and Settings � About. */
     protected fun brand(size: Float = WORDMARK) = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
-        val mark = (size * 1.3f).toInt() // the mark's art fills about two thirds of its square
-        addView(ImageView(context).apply { setImageResource(R.drawable.ic_alder_mark) }, LinearLayout.LayoutParams(dp(mark), dp(mark)))
-        addView(text("Alder", size, serif = true).onArt(), wrap().apply { marginStart = dp(4) })
+        val mark = (size * 1.3f).toInt()
+        addView(ImageView(context).apply { setImageResource(R.drawable.zenstream_logo) }, LinearLayout.LayoutParams(dp(mark), dp(mark)))
+        addView(text("ZenStream", size, serif = true).onArt(), wrap().apply { marginStart = dp(4) })
     }
 
     /** The source's tag beside a rating ("IMDb", "Letterboxd"), as tall as the letters. */
@@ -699,7 +705,7 @@ abstract class Screen : Activity() {
     }
 
     /**
-     * Sends the saved crash (Crashes.send) and says whether it went. Home asks after a crash; Settings › About offers it
+     * Sends the saved crash (Crashes.send) and says whether it went. Home asks after a crash; Settings � About offers it
      * until it is sent. Off the main thread: the worker files a GitHub issue, which takes a second or two.
      */
     protected fun sendReport(done: () -> Unit = {}) = background({ Crashes.send(applicationContext) }) { result ->
@@ -710,7 +716,7 @@ abstract class Screen : Activity() {
         done()
     }
 
-    /** Null animates loading; for countdowns set progress to fraction × max as time changes. */
+    /** Null animates loading; for countdowns set progress to fraction � max as time changes. */
     protected fun ring(fraction: Float? = null): ProgressBar = object : ProgressBar(this, null,
         // A countdown needs a style that keeps its progress; the default one is indeterminate-only and reads 0.
         if (fraction == null) android.R.attr.progressBarStyle else android.R.attr.progressBarStyleHorizontal) {
@@ -757,12 +763,14 @@ abstract class Screen : Activity() {
     /** One list-row focus treatment across settings, episodes, sources and menus. */
     protected fun View.rowFocus(radiusDp: Int = 8, rest: () -> android.graphics.drawable.Drawable? = { null }, also: (Boolean) -> Unit = {}) {
         isFocusable = true
-        background = rest()
+        val unfocusedBg = rest()
+        val focusedBg = GradientDrawable().apply {
+            setColor(ROW_FOCUSED)
+            cornerRadius = dp(radiusDp).toFloat()
+        }
+        background = unfocusedBg
         setOnFocusChangeListener { v, has ->
-            v.background = if (has) GradientDrawable().apply {
-                setColor(ROW_FOCUSED)
-                cornerRadius = dp(radiusDp).toFloat()
-            } else rest()
+            v.background = if (has) focusedBg else unfocusedBg
             also(has)
         }
     }
@@ -902,25 +910,61 @@ abstract class Screen : Activity() {
      */
     protected fun choose(title: String, items: List<String>, message: String? = null, checked: Int = -1,
                          focus: Int = maxOf(checked, 0), widthDp: Int = if (items.size > 8) 300 else 340,
+                         titleIcon: Int? = null, icons: List<Int> = emptyList(), logoUrls: List<String?> = emptyList(),
                          pick: (Int) -> Unit) {
         val dialog = android.app.Dialog(this).apply { requestWindowFeature(android.view.Window.FEATURE_NO_TITLE) }
         val list = column(Gravity.START).apply { setPadding(dp(12), dp(14), dp(12), dp(14)) }
-        val words = column(Gravity.START, text(title, BODY, bold = true)).apply { setPadding(dp(16), 0, dp(16), dp(10)) }
+        val titleView = text(title, BODY, bold = true).apply {
+            titleIcon?.let { resId ->
+                compoundDrawablePadding = dp(10)
+                setCompoundDrawablesRelative(
+                    getDrawable(resId)?.mutate()?.apply { setTint(TEXT_2); setBounds(0, 0, dp(20), dp(20)) },
+                    null, null, null
+                )
+            }
+        }
+        val words = column(Gravity.START, titleView).apply { setPadding(dp(16), 0, dp(16), dp(10)) }
         message?.let { words.addView(text(it, SMALL, color = TEXT_2).marginTop(6)) }
         list.addView(words, LinearLayout.LayoutParams(-1, -2))
         val rows = items.mapIndexed { i, label ->
-            text(label, BODY).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(16), dp(10), dp(16), dp(10))
-                if (i == checked) {
-                    setTextColor(TUNGSTEN)
-                    setCompoundDrawablesRelative(null, null, getDrawable(R.drawable.ic_check)?.mutate()?.apply {
-                        setTint(TUNGSTEN); setBounds(0, 0, dp(16), dp(16))
-                    }, null)
+            val logoUrl = logoUrls.getOrNull(i)
+            val rightIcon = if (i == checked) {
+                getDrawable(R.drawable.ic_check)?.mutate()?.apply { setTint(TUNGSTEN); setBounds(0, 0, dp(16), dp(16)) }
+            } else null
+            if (logoUrl != null) {
+                LinearLayout(this).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(16), dp(8), dp(16), dp(8))
+                    val logo = android.widget.ImageView(this@Screen).apply {
+                        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    }
+                    addView(logo, LinearLayout.LayoutParams(dp(28), dp(22)).apply { marginEnd = dp(10) })
+                    Images.load(logoUrl, logo, dp(28))
+                    addView(text(label, BODY).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        if (i == checked) setTextColor(TUNGSTEN)
+                        if (rightIcon != null) { compoundDrawablePadding = dp(12); setCompoundDrawablesRelative(null, null, rightIcon, null) }
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                    rowFocus()
+                    setOnClickListener { dialog.dismiss(); pick(i) }
+                    list.addView(this, LinearLayout.LayoutParams(-1, -2))
                 }
-                rowFocus()
-                setOnClickListener { dialog.dismiss(); pick(i) }
-                list.addView(this, LinearLayout.LayoutParams(-1, -2))
+            } else {
+                text(label, BODY).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(16), dp(10), dp(16), dp(10))
+                    val leftIcon = icons.getOrNull(i)?.let { resId ->
+                        getDrawable(resId)?.mutate()?.apply { setTint(TEXT_2); setBounds(0, 0, dp(24), dp(24)) }
+                    }
+                    if (leftIcon != null || rightIcon != null) {
+                        compoundDrawablePadding = dp(12)
+                        setCompoundDrawablesRelative(leftIcon, null, rightIcon, null)
+                    }
+                    if (i == checked) setTextColor(TUNGSTEN)
+                    rowFocus()
+                    setOnClickListener { dialog.dismiss(); pick(i) }
+                    list.addView(this, LinearLayout.LayoutParams(-1, -2))
+                }
             }
         }
         // A long list (services, genres) stops short of the screen's edges and scrolls; the fading edge is also the
@@ -1068,7 +1112,7 @@ abstract class Screen : Activity() {
         val gotIt = pill(R.string.action_got_it).apply { setOnClickListener { dialog.dismiss() } }
         val hints = LinearLayout(this).apply {
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            addView(keyHint("↑ ↓", getString(R.string.key_browse)))
+            addView(keyHint("? ?", getString(R.string.key_browse)))
             addView(keyHint(getString(R.string.key_back), getString(R.string.key_exit)), LinearLayout.LayoutParams(-2, -2).apply {
                 marginStart = dp(8)
             })
@@ -1110,7 +1154,7 @@ abstract class Screen : Activity() {
                 background = panel(8, 0xFF211914.toInt(), 0xFF1C1511.toInt(), 0x42DFB886)
             }
             handoff.addView(card().apply { addView(brand(24f)) }, LinearLayout.LayoutParams(0, -2, 1f))
-            handoff.addView(text(if (handoff.layoutDirection == View.LAYOUT_DIRECTION_RTL) "←" else "→", 27f, color = TUNGSTEN).apply {
+            handoff.addView(text(if (handoff.layoutDirection == View.LAYOUT_DIRECTION_RTL) "?" else "?", 27f, color = TUNGSTEN).apply {
                 gravity = Gravity.CENTER
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LinearLayout.LayoutParams(dp(42), -2))
@@ -1159,8 +1203,8 @@ abstract class Screen : Activity() {
             val path = change.settingsPath
             pathView.visibility = if (path == null) View.GONE else View.VISIBLE
             if (path != null) {
-                val steps = path.split(" → ")
-                pathView.text = changeLine(steps.dropLast(1).joinToString("  ›  ", postfix = "  ›  ") + "**" + steps.last() + "**")
+                val steps = path.split(" ? ")
+                pathView.text = changeLine(steps.dropLast(1).joinToString("  ·  ", postfix = "  ·  ") + "**" + steps.last() + "**")
             }
             detailScroll.scrollTo(0, 0)
         }
@@ -1268,7 +1312,7 @@ abstract class Screen : Activity() {
         const val HERO_W = 520 // dp: a title's block on Home and its page, half the screen so the story reads in full lines
         const val BUTTON_H = 34
         const val ICON_BUTTON_H = 38
-        const val CHIP_H = 24 // the mocks' 46–48 px chips
+        const val CHIP_H = 24 // the mocks' 46�48 px chips
         const val CARD_GROW = 1.06f
         const val GRID_GROW = 1.05f
         const val CHIP_GROW = 1.04f // a wide chip grown as much as a card filled the gap to its neighbour
@@ -1277,6 +1321,7 @@ abstract class Screen : Activity() {
         // Motion (design/DESIGN_SYSTEM.md "Motion"). Screens use these, never a number: things arrive easing out, leave
         // faster easing in, and focus settles with a small overshoot. Only alpha and transforms move: this TV's GPU
         // has ~4 ms a frame to spare (issue 17). Android's animation scale (and Remove animations) shortens all of them.
+        val IS_FIRE_TV = android.os.Build.MANUFACTURER.equals("Amazon", ignoreCase = true)
         const val FOCUS_MS = 150L // focus moves, small state changes
         const val QUICK_MS = 180L // something leaves
         const val ENTER_MS = 240L // a panel, overlay or line arrives
@@ -1314,7 +1359,7 @@ abstract class Screen : Activity() {
         const val CODE = 36f
         val LEADING = mapOf(SERIF_HERO to 40f, SERIF_TITLE to 30f, SERIF_NAME to 21f, BODY to 20f, SMALL to 17f, CODE to 40f)
 
-        const val BASE = 0xFF0E0C0A.toInt()
+        var BASE = 0xFF0E0C0A.toInt()
         const val CARD_PLACEHOLDER = 0xFF28221E.toInt()
         const val CARD_DIM = 0.45f
         const val GRID_DIM = 0.25f
@@ -1322,9 +1367,9 @@ abstract class Screen : Activity() {
         const val TEXT = 0xFFF3EEE6.toInt()
         const val TEXT_2 = 0xB8F3EEE6.toInt()
         const val TEXT_3 = 0x73F3EEE6
-        const val TUNGSTEN = 0xFFF3D9B1.toInt()
-        const val TUNGSTEN_RIM = 0x99F3D9B1.toInt()
-        const val TUNGSTEN_GLOW = 0x59F3D9B1
+        var TUNGSTEN = 0xFFF3D9B1.toInt()
+        val TUNGSTEN_RIM get() = (TUNGSTEN and 0x00FFFFFF) or 0x99000000.toInt()
+        val TUNGSTEN_GLOW get() = (TUNGSTEN and 0x00FFFFFF) or 0x59000000
         const val GLASS = 0x4D28221C
         const val GLASS_FOCUSED = 0x3DF3EEE6 // a lit face: with no rim, the fill alone carries focus
         const val GLASS_EDGE = 0x24FFF0DC
@@ -1362,7 +1407,7 @@ internal class Change(
 
 internal data class PlayerExample(val name: String, val icon: String)
 
-private val changeSettingsPath = Regex("""(?:^|(?<=\.)\s+)\*\*((?:Settings|Audio & subtitles) → [^*]+)\*\*\.?$""")
+private val changeSettingsPath = Regex("""(?:^|(?<=\.)\s+)\*\*((?:Settings|Audio & subtitles) ? [^*]+)\*\*\.?$""")
 
 /** Spotlight markers set the short first view. Older changelogs fall back to their first seven entries. */
 internal fun showcaseHighlights(changes: List<Change>): List<Change> =
