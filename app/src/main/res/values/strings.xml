@@ -612,4 +612,18 @@ Developed by MOHCINE</string>
     <string name="theme_emerald">Emerald</string>
     <string name="theme_red">Rouge</string>
     <string name="theme_black">Noir</string>
+    <string name="tab_tv">TV</string>
+    <string name="iptv_setup_title">IPTV Setup</string>
+    <string name="iptv_name">Playlist name</string>
+    <string name="iptv_url">Server URL</string>
+    <string name="iptv_username">Username</string>
+    <string name="iptv_password">Password</string>
+    <string name="iptv_connect">Connect</string>
+    <string name="iptv_connecting">Connecting\u2026</string>
+    <string name="iptv_error_conn">Connection failed. Check your details.</string>
+    <string name="iptv_fill_all">Please fill in all fields</string>
+    <string name="iptv_loading">Loading\u2026</string>
+    <string name="iptv_no_categories">No categories found</string>
+    <string name="iptv_no_channels">No channels</string>
+    <string name="iptv_change">Change provider</string>
 </resources>
