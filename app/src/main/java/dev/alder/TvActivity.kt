@@ -66,11 +66,66 @@ class TvActivity : Screen() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        hideSystemUI()
         root = FrameLayout(this)
         root.setBackgroundColor(0xFF000000.toInt())
         setContentView(root)
         val prov = XtreamApi.provider(this)
-        if (prov == null) showConnectionTypePicker() else showTypePicker(prov)
+        if (prov == null) {
+            showConnectionTypePicker()
+        } else {
+            val isMacMode = getSharedPreferences("zen_iptv", MODE_PRIVATE).getBoolean("zen_mac_mode", false)
+            if (isMacMode) checkMacAndStart() else showTypePicker(prov)
+        }
+    }
+
+    private fun checkMacAndStart() {
+        val rawId = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: "000000000000"
+        root.removeAllViews()
+        root.addView(ImageView(this).apply { setImageResource(R.drawable.iptv_bg); scaleType = ImageView.ScaleType.CENTER_CROP }, FrameLayout.LayoutParams(-1, -1))
+        root.addView(text("Vérification...", 16f, color = 0xFFFFFFFF.toInt()), FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        Thread {
+            try {
+                val url = java.net.URL("https://zenstream.tech/api/mac/$rawId")
+                val conn = url.openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 8000; conn.readTimeout = 8000
+                when (conn.responseCode) {
+                    200 -> {
+                        val body = conn.inputStream.bufferedReader().readText()
+                        val obj = org.json.JSONObject(body)
+                        val newProv = XtreamApi.Provider(obj.optString("name", "ZenStream"), obj.getString("xtream_url"), obj.getString("xtream_user"), obj.getString("xtream_pass"))
+                        XtreamApi.save(this, newProv)
+                        main.post { showTypePicker(newProv) }
+                    }
+                    403 -> main.post { showBlockedScreen("Abonnement inactif.\nContactez votre administrateur.") }
+                    404 -> main.post { showBlockedScreen("Appareil non trouvé.\nContactez votre administrateur.") }
+                    else -> {
+                        val prov = XtreamApi.provider(this)
+                        main.post { if (prov != null) showTypePicker(prov) else showConnectionTypePicker() }
+                    }
+                }
+            } catch (e: Exception) {
+                val prov = XtreamApi.provider(this)
+                main.post { if (prov != null) showTypePicker(prov) else showConnectionTypePicker() }
+            }
+        }.start()
+    }
+
+    private fun showBlockedScreen(msg: String) {
+        root.removeAllViews()
+        root.addView(ImageView(this).apply { setImageResource(R.drawable.iptv_bg); scaleType = ImageView.ScaleType.CENTER_CROP }, FrameLayout.LayoutParams(-1, -1))
+        root.addView(View(this).apply { setBackgroundColor(0x88000000.toInt()) }, FrameLayout.LayoutParams(-1, -1))
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            addView(text("\uD83D\uDEAB", 48f), LinearLayout.LayoutParams(-2, -2).also { it.bottomMargin = dp(16) })
+            addView(text(msg, 16f, color = 0xFFFF6B6B.toInt()).apply { gravity = Gravity.CENTER; textAlignment = android.widget.TextView.TEXT_ALIGNMENT_CENTER }, LinearLayout.LayoutParams(-2, -2).also { it.bottomMargin = dp(32) })
+            val btn = text("\uD83D\uDD04 Réessayer", 14f, bold = true, color = 0xFF000000.toInt())
+            btn.background = GradientDrawable().also { it.setColor(0xFF1DB954.toInt()); it.setCornerRadius(dp(8).toFloat()) }
+            btn.setPadding(dp(32), dp(12), dp(32), dp(12)); btn.isFocusable = true; btn.isClickable = true
+            btn.setOnClickListener { checkMacAndStart() }
+            addView(btn)
+        }
+        root.addView(col, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
     }
 
     private fun showConnectionTypePicker() {
@@ -141,6 +196,7 @@ class TvActivity : Screen() {
                             val json = org.json.JSONObject(body)
                             val prov = XtreamApi.Provider(json.optString("name", "ZenStream"), json.getString("xtream_url"), json.getString("xtream_user"), json.getString("xtream_pass"))
                             XtreamApi.save(this@TvActivity, prov)
+                            getSharedPreferences("zen_iptv", MODE_PRIVATE).edit().putBoolean("zen_mac_mode", true).apply()
                             main.post { showTypePicker(prov) }
                         } else if (code == 404) {
                             main.post { status.text = "ID non trouvé. Contactez votre admin."; status.setTextColor(0xFFFF6B6B.toInt()); refreshBtn.isEnabled = true }
@@ -266,9 +322,44 @@ class TvActivity : Screen() {
             }
             addView(smallBtn("Changer Playlist") { backTarget = { showTypePicker(prov) }; showSetup() })
             addView(smallBtn("Modifier Playlist") { backTarget = { showTypePicker(prov) }; showSetup(prov) })
-            addView(smallBtn("\uD83D\uDCF1 Mode MAC") { showMacConnect() })
         }
         root.addView(bottomLeft, FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.BOTTOM))
+        val rawId = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: "000000000000"
+        val macAddr = rawId.take(12).uppercase().chunked(2).joinToString(":")
+        root.addView(text("ID: $macAddr", 13f, color = 0xFFFFFF00.toInt()).apply { setPadding(0, 0, dp(20), 0) }, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.TOP).also { it.topMargin = dp(20) })
+        // Bouton Actualiser en bas à droite
+        val refreshBtn = TextView(this).apply {
+            text = "\uD83D\uDD04 Actualiser"
+            textSize = 13f
+            setTextColor(0xFFFFFFFF.toInt())
+            isFocusable = true; isClickable = true
+            setPadding(dp(20), dp(11), dp(20), dp(11))
+            fun applyBg(f: Boolean) { background = GradientDrawable().also { it.setColor(if (f) 0xCC333355.toInt() else 0xCC222244.toInt()); it.setCornerRadius(dp(10).toFloat()); it.setStroke(dp(1), if (f) 0xFFFFFFFF.toInt() else 0x33FFFFFF.toInt()) } }
+            applyBg(false)
+            setOnFocusChangeListener { _, f -> applyBg(f) }
+            setOnClickListener {
+                isEnabled = false; this.text = "..."
+                Thread {
+                    try {
+                        val url = java.net.URL("https://zenstream.tech/api/mac/$rawId")
+                        val conn = url.openConnection() as java.net.HttpURLConnection
+                        conn.connectTimeout = 8000; conn.readTimeout = 8000
+                        if (conn.responseCode == 200) {
+                            val body = conn.inputStream.bufferedReader().readText()
+                            val obj = org.json.JSONObject(body)
+                            val newProv = XtreamApi.Provider(obj.optString("name", "ZenStream"), obj.getString("xtream_url"), obj.getString("xtream_user"), obj.getString("xtream_pass"))
+                            XtreamApi.save(this@TvActivity, newProv)
+                            main.post { showTypePicker(newProv) }
+                        } else {
+                            main.post { this.text = "\uD83D\uDD04 Actualiser"; isEnabled = true }
+                        }
+                    } catch (e: Exception) {
+                        main.post { this.text = "\uD83D\uDD04 Actualiser"; isEnabled = true }
+                    }
+                }.start()
+            }
+        }
+        root.addView(refreshBtn, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM).also { it.bottomMargin = dp(24); it.rightMargin = dp(24) })
     }
 
     private fun typeCard(label: String, iconRes: Int, type: ContentType, prov: XtreamApi.Provider): View {

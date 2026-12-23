@@ -1,4 +1,4 @@
-﻿package dev.alder
+package dev.alder
 
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
@@ -233,10 +233,11 @@ class MainActivity : Screen() {
             val HOME = Page("Home", R.string.tab_home)
             val DISCOVER = Page("Discover", R.string.tab_discover)
             val SHOWS = Page("Shows", R.string.tab_shows)
+            val TV = Page("TV", R.string.tab_tv)
             val MOVIES = Page("Movies", R.string.tab_movies)
             val LIVE = Page("Live", R.string.tab_live)
             val LIBRARY = Page("My Alder", R.string.tab_my_list)
-            val fixed = listOf(HOME, DISCOVER, MOVIES, SHOWS, LIVE, LIBRARY)
+            val fixed = listOf(HOME, DISCOVER, MOVIES, SHOWS, TV, LIVE, LIBRARY)
             private val byType = mutableMapOf<String, Page>()
             // warmPages asks for pages off the main thread: one lock, so a type never gets two pages (two tabs).
             fun of(type: String) = synchronized(byType) { byType.getOrPut(type) { Page(type, 0, type) } }
@@ -789,7 +790,7 @@ class MainActivity : Screen() {
         if (::loadingView.isInitialized) loadingView.visibility = View.GONE
     }
 
-    private fun hideSystemUI() {
+    override fun hideSystemUI() {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             window.insetsController?.let {
                 it.hide(android.view.WindowInsets.Type.statusBars() or android.view.WindowInsets.Type.navigationBars())
@@ -1152,6 +1153,7 @@ class MainActivity : Screen() {
             }
             setOnClickListener {
                 main.removeCallbacks(switchPage)
+                if (p == Page.TV) { startActivity(Intent(this@MainActivity, TvActivity::class.java)); return@setOnClickListener }
                 when {
                     p != page -> { jump = true; showPage(p) }
                     p.isCatalog -> (genreChips[genre] ?: warning() ?: firstRow()?.cards?.firstOrNull())?.requestFocus()
@@ -1169,6 +1171,7 @@ class MainActivity : Screen() {
         this == Page.DISCOVER -> R.drawable.ic_nav_discover
         this == Page.SHOWS || type == "shows" || type == "series" -> R.drawable.ic_nav_series
         this == Page.MOVIES || type == "movies" -> R.drawable.ic_nav_movies
+        this == Page.TV -> R.drawable.ic_tv_new
         this == Page.LIVE || type == "live" -> R.drawable.ic_tv
         this == Page.LIBRARY || type == "library" -> R.drawable.ic_favorite
         else -> R.drawable.ic_layers
@@ -1207,6 +1210,7 @@ class MainActivity : Screen() {
     private val Page.tabId get() = when (this) {
         Page.SHOWS -> "shows"
         Page.MOVIES -> "movies"
+        Page.TV -> "iptv"
         Page.LIVE -> "live"
         Page.LIBRARY -> "library"
         Page.DISCOVER -> "discover"
@@ -1242,7 +1246,7 @@ class MainActivity : Screen() {
             at++
         }
         navItems.forEach { (p, item) ->
-            if (p == Page.HOME || p == Page.MOVIES || p == Page.SHOWS) {
+            if (p == Page.HOME || p == Page.MOVIES || p == Page.SHOWS || p == Page.TV) {
                 item.visibility = View.VISIBLE
                 return@forEach
             }
@@ -1836,6 +1840,7 @@ class MainActivity : Screen() {
     /** Opens [p] with saved answers and refreshes them in the background. */
     private fun showPage(p: Page) {
         val opened = android.os.SystemClock.uptimeMillis()
+        if (p == Page.TV) { return }
         cancelBrowseHero()
         if (page.polishedRail || p.polishedRail || page.isGrid || p.isGrid) resetArt()
         dimHome(false)

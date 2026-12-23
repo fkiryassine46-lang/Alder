@@ -1,4 +1,4 @@
-ï»¿package dev.alder
+package dev.alder
 
 import android.app.Activity
 import android.content.Context
@@ -107,13 +107,13 @@ abstract class Screen : Activity() {
     /** The Stremio account of the profile in use. */
     protected val authKey: String? get() = Profiles.active(this)?.authKey
 
-    /** The Settings ï¿½ Text and poster size this screen was built with; a different one rebuilds it (see onResume). */
+    /** The Settings ? Text and poster size this screen was built with; a different one rebuilds it (see onResume). */
     private var builtScale = 1f
     private var builtTheme = 0
 
     /**
-     * Settings ï¿½ Language ï¿½ App language, for TVs without Android 13's per-app language page (it applies it itself),
-     * and Settings ï¿½ Text and poster size: the screen's density grows, so text, posters, glass and spacing all grow
+     * Settings ? Language ? App language, for TVs without Android 13's per-app language page (it applies it itself),
+     * and Settings ? Text and poster size: the screen's density grows, so text, posters, glass and spacing all grow
      * together and keep the House Lights proportions (rows show fewer posters, each one bigger).
      */
     override fun attachBaseContext(newBase: Context) {
@@ -133,7 +133,23 @@ abstract class Screen : Activity() {
         super.attachBaseContext(if (changed) newBase.createConfigurationContext(config) else newBase)
     }
 
-    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+    protected open fun hideSystemUI() {
+        window.decorView.systemUiVisibility = (
+            android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
+            android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        )
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemUI()
+    }
+
+        override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         if (Http.saved != null) return
         Settings.applyLanguageDefaultIfNeeded(this)
@@ -595,7 +611,7 @@ abstract class Screen : Activity() {
     /** A hairline under a list row. */
     protected fun divider() = View(this).apply { setBackgroundColor(GLASS_EDGE) }
 
-    /** ZenStream mark beside the wordmark: top left of the picker and sign-in, and Settings ï¿½ About. */
+    /** ZenStream mark beside the wordmark: top left of the picker and sign-in, and Settings ? About. */
     protected fun brand(size: Float = WORDMARK) = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
         val mark = (size * 1.3f).toInt()
@@ -705,7 +721,7 @@ abstract class Screen : Activity() {
     }
 
     /**
-     * Sends the saved crash (Crashes.send) and says whether it went. Home asks after a crash; Settings ï¿½ About offers it
+     * Sends the saved crash (Crashes.send) and says whether it went. Home asks after a crash; Settings ? About offers it
      * until it is sent. Off the main thread: the worker files a GitHub issue, which takes a second or two.
      */
     protected fun sendReport(done: () -> Unit = {}) = background({ Crashes.send(applicationContext) }) { result ->
@@ -716,7 +732,7 @@ abstract class Screen : Activity() {
         done()
     }
 
-    /** Null animates loading; for countdowns set progress to fraction ï¿½ max as time changes. */
+    /** Null animates loading; for countdowns set progress to fraction ? max as time changes. */
     protected fun ring(fraction: Float? = null): ProgressBar = object : ProgressBar(this, null,
         // A countdown needs a style that keeps its progress; the default one is indeterminate-only and reads 0.
         if (fraction == null) android.R.attr.progressBarStyle else android.R.attr.progressBarStyleHorizontal) {
@@ -1204,7 +1220,7 @@ abstract class Screen : Activity() {
             pathView.visibility = if (path == null) View.GONE else View.VISIBLE
             if (path != null) {
                 val steps = path.split(" ? ")
-                pathView.text = changeLine(steps.dropLast(1).joinToString("  Â·  ", postfix = "  Â·  ") + "**" + steps.last() + "**")
+                pathView.text = changeLine(steps.dropLast(1).joinToString("  ·  ", postfix = "  ·  ") + "**" + steps.last() + "**")
             }
             detailScroll.scrollTo(0, 0)
         }
@@ -1312,7 +1328,7 @@ abstract class Screen : Activity() {
         const val HERO_W = 520 // dp: a title's block on Home and its page, half the screen so the story reads in full lines
         const val BUTTON_H = 34
         const val ICON_BUTTON_H = 38
-        const val CHIP_H = 24 // the mocks' 46ï¿½48 px chips
+        const val CHIP_H = 24 // the mocks' 46?48 px chips
         const val CARD_GROW = 1.06f
         const val GRID_GROW = 1.05f
         const val CHIP_GROW = 1.04f // a wide chip grown as much as a card filled the gap to its neighbour
@@ -1347,7 +1363,7 @@ abstract class Screen : Activity() {
         const val ROW_H = 42 // one-line list row (Settings)
         const val ROW_H2 = 48 // two-line list row (name over what it does)
         const val PANEL_W = 0.573f // share of the screen a list panel takes, beside its side note
-        const val DOT = "  Â·  "
+        const val DOT = "  ·  "
 
         const val WORDMARK = 22f // sp, "Alder" beside its mark
         const val SERIF_HERO = 38f
