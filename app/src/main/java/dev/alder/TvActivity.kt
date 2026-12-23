@@ -102,7 +102,11 @@ class TvActivity : Screen() {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().also { it.setColor(0xFF111122.toInt()); it.setCornerRadius(dp(16).toFloat()) }
             setPadding(dp(36), dp(36), dp(36), dp(36))
-            addView(text(getString(R.string.iptv_setup_title), 22f, bold = true), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(24) })
+            addView(LinearLayout(this@TvActivity).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                addView(TextView(this@TvActivity).apply { text = "\uD83D\uDD11"; textSize = 28f; setPadding(0, 0, dp(12), 0) })
+                addView(text(getString(R.string.iptv_setup_title), 22f, bold = true))
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(24) })
             for ((lbl, fld) in listOf(getString(R.string.iptv_name) to nameF, getString(R.string.iptv_url) to urlF, getString(R.string.iptv_username) to userF, getString(R.string.iptv_password) to passRow)) {
                 addView(text(lbl, 12f, color = 0xFF8888AA.toInt()), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
                 addView(fld, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
@@ -658,7 +662,7 @@ class TvActivity : Screen() {
     private fun hideCustomKeyboard() {
         val kb = customKeyboard; val lastEt = kbEditText
         if (kb != null) {
-            val fv = (0 until root.childCount).map { root.getChildAt(it) }.firstOrNull { it != kb && it != fullscreenContainer }
+            val fv = (0 until root.childCount).map { root.getChildAt(it) }.lastOrNull { it != kb && it != fullscreenContainer }
             fv?.animate()?.translationY(0f)?.setDuration(150)?.start()
             root.removeView(kb)
         }
@@ -706,7 +710,7 @@ class TvActivity : Screen() {
                 val etBottom = etLoc[1] - rootLoc[1] + et2.height + dp(16)
                 val avail = root.height - kb.height
                 if (etBottom > avail) {
-                    val fv = (0 until root.childCount).map { root.getChildAt(it) }.firstOrNull { it != kb && it != fullscreenContainer }
+                    val fv = (0 until root.childCount).map { root.getChildAt(it) }.lastOrNull { it != kb && it != fullscreenContainer }
                     fv?.animate()?.translationY(-(etBottom - avail).toFloat())?.setDuration(150)?.start()
                 }
                 (kb.getChildAt(0) as? LinearLayout)?.getChildAt(0)?.requestFocus()
