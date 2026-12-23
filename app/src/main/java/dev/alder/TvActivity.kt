@@ -70,7 +70,94 @@ class TvActivity : Screen() {
         root.setBackgroundColor(0xFF000000.toInt())
         setContentView(root)
         val prov = XtreamApi.provider(this)
-        if (prov == null) showSetup() else showTypePicker(prov)
+        if (prov == null) showConnectionTypePicker() else showTypePicker(prov)
+    }
+
+    private fun showConnectionTypePicker() {
+        root.removeAllViews()
+        root.addView(ImageView(this).apply { setImageResource(R.drawable.iptv_bg); scaleType = ImageView.ScaleType.CENTER_CROP }, FrameLayout.LayoutParams(-1, -1))
+        root.addView(View(this).apply { setBackgroundColor(0x18000000.toInt()) }, FrameLayout.LayoutParams(-1, -1))
+        fun connCard(label: String, icon: String, action: () -> Unit): View {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                isFocusable = true; isClickable = true
+                layoutParams = LinearLayout.LayoutParams(dp(260), dp(260)).also { it.setMargins(dp(18), 0, dp(18), 0) }
+                fun applyBg(f: Boolean) { background = GradientDrawable().also { it.setColor(if (f) 0xCC333355.toInt() else 0xCC1A1A33.toInt()); it.setCornerRadius(dp(20).toFloat()); it.setStroke(dp(2), if (f) 0xFFFFFFFF.toInt() else 0x44FFFFFF.toInt()) }; scaleX = if (f) 1.04f else 1f; scaleY = if (f) 1.04f else 1f }
+                applyBg(false); setPadding(dp(20), dp(20), dp(20), dp(20))
+                addView(TextView(this@TvActivity).apply { text = icon; textSize = 56f; gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(-1, -2).also { it.bottomMargin = dp(16) } })
+                addView(text(label, 17f, bold = true).apply { gravity = Gravity.CENTER; textAlignment = android.widget.TextView.TEXT_ALIGNMENT_CENTER })
+                setOnFocusChangeListener { _, f -> applyBg(f) }
+                setOnClickListener { action() }
+            }
+            return card
+        }
+        val btns = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            addView(connCard("XTREAM\nAPI", "\uD83D\uDD17") { showSetup() })
+            addView(connCard("CONNEXION\nMAC", "\uD83D\uDCF1") { showMacConnect() })
+        }
+        root.addView(btns, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        val titleTv = text("Choisir le mode de connexion", 20f, bold = true)
+        root.addView(titleTv, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER or Gravity.TOP).also { it.topMargin = dp(80) })
+    }
+
+    private fun showMacConnect() {
+        root.removeAllViews()
+        root.addView(ImageView(this).apply { setImageResource(R.drawable.iptv_bg); scaleType = ImageView.ScaleType.CENTER_CROP }, FrameLayout.LayoutParams(-1, -1))
+        root.addView(View(this).apply { setBackgroundColor(0x18000000.toInt()) }, FrameLayout.LayoutParams(-1, -1))
+        val rawId = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: "000000000000"
+        val deviceId = rawId.take(12).uppercase().chunked(2).joinToString(":")
+        val status = text("", 14f, color = 0xFFFF6B6B.toInt())
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            background = GradientDrawable().also { it.setColor(0xFF111122.toInt()); it.setCornerRadius(dp(16).toFloat()) }
+            setPadding(dp(36), dp(36), dp(36), dp(36))
+            addView(TextView(this@TvActivity).apply { text = "\uD83D\uDCF1"; textSize = 48f; gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(-1, -2).also { it.bottomMargin = dp(12) } })
+            addView(text("Connexion par ID Appareil", 20f, bold = true), LinearLayout.LayoutParams(-1, -2).also { it.bottomMargin = dp(24) })
+            addView(text("Votre ID Appareil :", 12f, color = 0xFF8888AA.toInt()), LinearLayout.LayoutParams(-1, -2))
+            addView(TextView(this@TvActivity).apply {
+                text = deviceId; textSize = 18f; setTextColor(0xFF00E5C8.toInt())
+                typeface = android.graphics.Typeface.MONOSPACE; gravity = Gravity.CENTER
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                background = GradientDrawable().also { it.setColor(0xFF0A0A20.toInt()); it.setCornerRadius(dp(10).toFloat()); it.setStroke(dp(1), 0x4400E5C8.toInt()) }
+                isLongClickable = true; setOnLongClickListener { val cb = getSystemService(android.content.ClipboardManager::class.java); cb?.setPrimaryClip(android.content.ClipData.newPlainText("ID", deviceId)); status.text = "ID copié !"; status.setTextColor(0xFF55CC88.toInt()); true }
+            }, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(6); it.bottomMargin = dp(20) })
+            addView(text("Donnez cet ID à votre administrateur\npour activer votre abonnement.", 13f, color = 0xFF8888AA.toInt()).apply { gravity = Gravity.CENTER; textAlignment = android.widget.TextView.TEXT_ALIGNMENT_CENTER }, LinearLayout.LayoutParams(-1, -2).also { it.bottomMargin = dp(20) })
+            addView(status, LinearLayout.LayoutParams(-1, -2).also { it.bottomMargin = dp(10) })
+            val refreshBtn = text("\uD83D\uDD04  Actualiser", 15f, bold = true, color = 0xFF000000.toInt())
+            refreshBtn.background = GradientDrawable().also { it.setColor(0xFF1DB954.toInt()); it.setCornerRadius(dp(8).toFloat()) }
+            refreshBtn.setPadding(dp(36), dp(14), dp(36), dp(14)); refreshBtn.gravity = Gravity.CENTER
+            refreshBtn.isFocusable = true; refreshBtn.isClickable = true
+            refreshBtn.setOnClickListener {
+                status.text = "Connexion en cours..."; status.setTextColor(0xFFFFAA44.toInt()); refreshBtn.isEnabled = false
+                Thread {
+                    try {
+                        val url = java.net.URL("https://zenstream.tech/api/mac/$rawId")
+                        val conn = url.openConnection() as java.net.HttpURLConnection
+                        conn.connectTimeout = 8000; conn.readTimeout = 8000
+                        val code = conn.responseCode
+                        if (code == 200) {
+                            val body = conn.inputStream.bufferedReader().readText()
+                            val json = org.json.JSONObject(body)
+                            val prov = XtreamApi.Provider(json.optString("name", "ZenStream"), json.getString("xtream_url"), json.getString("xtream_user"), json.getString("xtream_pass"))
+                            XtreamApi.save(this@TvActivity, prov)
+                            main.post { showTypePicker(prov) }
+                        } else if (code == 404) {
+                            main.post { status.text = "ID non trouvé. Contactez votre admin."; status.setTextColor(0xFFFF6B6B.toInt()); refreshBtn.isEnabled = true }
+                        } else if (code == 403) {
+                            main.post { status.text = "Abonnement inactif. Contactez votre admin."; status.setTextColor(0xFFFF6B6B.toInt()); refreshBtn.isEnabled = true }
+                        } else {
+                            main.post { status.text = "Erreur serveur ($code). Réessayez."; status.setTextColor(0xFFFF6B6B.toInt()); refreshBtn.isEnabled = true }
+                        }
+                    } catch (e: Exception) {
+                        main.post { status.text = "Pas de connexion Internet."; status.setTextColor(0xFFFF6B6B.toInt()); refreshBtn.isEnabled = true }
+                    }
+                }.start()
+            }
+            addView(refreshBtn, LinearLayout.LayoutParams(-2, -2).also { it.gravity = Gravity.CENTER_HORIZONTAL; it.topMargin = dp(6) })
+        }
+        root.addView(card, FrameLayout.LayoutParams(dp(500), -2, Gravity.CENTER))
+        backTarget = { showConnectionTypePicker() }
     }
 
     private fun showSetup(prefill: XtreamApi.Provider? = null) {
@@ -179,6 +266,7 @@ class TvActivity : Screen() {
             }
             addView(smallBtn("Changer Playlist") { backTarget = { showTypePicker(prov) }; showSetup() })
             addView(smallBtn("Modifier Playlist") { backTarget = { showTypePicker(prov) }; showSetup(prov) })
+            addView(smallBtn("\uD83D\uDCF1 Mode MAC") { showMacConnect() })
         }
         root.addView(bottomLeft, FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.BOTTOM))
     }
