@@ -1223,7 +1223,7 @@ abstract class Screen : Activity() {
             pathView.visibility = if (path == null) View.GONE else View.VISIBLE
             if (path != null) {
                 val steps = path.split(" ? ")
-                pathView.text = changeLine(steps.dropLast(1).joinToString("  |  ", postfix = "  ·  ") + "**" + steps.last() + "**")
+                pathView.text = changeLine(steps.dropLast(1).joinToString("  |  ", postfix = "  |  ") + "**" + steps.last() + "**")
             }
             detailScroll.scrollTo(0, 0)
         }
@@ -1366,7 +1366,7 @@ abstract class Screen : Activity() {
         const val ROW_H = 42 // one-line list row (Settings)
         const val ROW_H2 = 48 // two-line list row (name over what it does)
         const val PANEL_W = 0.573f // share of the screen a list panel takes, beside its side note
-        const val DOT = "  ·  "
+        const val DOT = "  |  "
 
         const val WORDMARK = 22f // sp, "Alder" beside its mark
         const val SERIF_HERO = 38f
