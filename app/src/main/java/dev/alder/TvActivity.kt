@@ -665,7 +665,9 @@ class TvActivity : Screen() {
             val ts = DefaultTrackSelector(this); ts.setParameters(ts.buildUponParameters().setTunnelingEnabled(true))
             exoPlayer = ExoPlayer.Builder(this).setLoadControl(lc).setTrackSelector(ts).build()
             val pv = PlayerView(this); pv.player = exoPlayer; pv.useController = false; pv.isFocusable = false; inlinePlayerView = pv
-            pv.isClickable = true; pv.setOnClickListener { enterFullscreen() }
+            pv.isClickable = true; pv.setOnClickListener {
+                if (isFullscreen) { if (packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) showFullscreenInfoBar() else exitFullscreen() } else enterFullscreen()
+            }
             playerPanel?.removeAllViews(); playerPanel?.addView(pv, FrameLayout.LayoutParams(-1, -1))
         } else { exoPlayer?.stop() }
         exoPlayer?.setMediaItem(MediaItem.fromUri(url)); exoPlayer?.prepare(); exoPlayer?.play()
@@ -828,9 +830,7 @@ class TvActivity : Screen() {
         (inlinePlayerView?.parent as? ViewGroup)?.removeView(inlinePlayerView)
         fullscreenContainer = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()); addView(inlinePlayerView, FrameLayout.LayoutParams(-1, -1)) }
         root.addView(fullscreenContainer, FrameLayout.LayoutParams(-1, -1))
-        fullscreenContainer?.setOnClickListener {
-            if (packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) showFullscreenInfoBar() else exitFullscreen()
-        }
+
         showFullscreenInfoBar()
     }
 
