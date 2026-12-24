@@ -846,7 +846,8 @@ abstract class Screen : Activity() {
     }
 
     /** The art blurred once per picture ([Images.frost]); the last one stays up while the next is made. */
-    private fun frosted(d: Drawable?, keepPrevious: Boolean): Bitmap? {
+    private fun frosted(d: Drawable?, keepPrevious: Boolean): Bitmap? = null
+    private fun frosted_disabled(d: Drawable?, keepPrevious: Boolean): Bitmap? {
         val src = (d as? BitmapDrawable)?.bitmap ?: return frostBitmap.takeIf { keepPrevious }
         if (src !== frostSource) {
             frostSource = src
