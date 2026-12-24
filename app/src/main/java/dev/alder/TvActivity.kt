@@ -824,11 +824,10 @@ class TvActivity : Screen() {
     private fun enterFullscreen() {
         if (inlinePlayerView == null) return
         isFullscreen = true
-        inlinePlayerView?.player = null
         (inlinePlayerView?.parent as? ViewGroup)?.removeView(inlinePlayerView)
         fullscreenContainer = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()); addView(inlinePlayerView, FrameLayout.LayoutParams(-1, -1)) }
         root.addView(fullscreenContainer, FrameLayout.LayoutParams(-1, -1))
-        main.post { inlinePlayerView?.player = exoPlayer; showFullscreenInfoBar() }
+        showFullscreenInfoBar()
     }
 
     private fun exitFullscreen() {
