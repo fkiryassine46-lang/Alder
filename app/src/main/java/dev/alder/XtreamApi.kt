@@ -1,4 +1,4 @@
-﻿package dev.alder
+package dev.alder
 
 import android.content.Context
 import org.json.JSONArray
@@ -116,6 +116,12 @@ object XtreamApi {
 
     fun removeFavorite(c: Context, id: String) = saveFavs(c, getFavoriteChannels(c).filter { it.id != id })
     fun isFavorite(c: Context, id: String) = getFavoriteChannels(c).any { it.id == id }
+
+    fun epgListing(p: Provider, streamId: String): List<JSONObject> = try {
+        val json = JSONObject(Http.get(api(p, "get_simple_data_table", "&stream_id=$streamId")))
+        val arr = json.optJSONArray("epg_listings") ?: return emptyList()
+        (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+    } catch (_: Exception) { emptyList() }
 
     private fun saveFavs(c: Context, list: List<Channel>) {
         val a = JSONArray()

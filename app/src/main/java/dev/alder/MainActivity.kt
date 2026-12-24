@@ -959,6 +959,7 @@ class MainActivity : Screen() {
             if (warning()?.requestFocus() == true) return true
             val to = last?.takeIf { it.isAttachedToWindow && it.isShown } ?: firstRow()?.let { it.cards[it.selected] }
             if (to != null) { to.requestFocus(); return true }
+            if (page == Page.HOME) return true
         }
         // Down from content: prevent focus from jumping to the sidebar
         if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && event.action == KeyEvent.ACTION_DOWN && mode == Mode.BROWSE && !header.hasFocus()) {
@@ -2004,13 +2005,14 @@ class MainActivity : Screen() {
                 // Continue came in after a quicker row below took the first focus: the remote starts on Continue.
                 else if (p == Page.HOME && firstShow && !touched && focusedSomething && scroller.hasFocus())
                     rows.firstOrNull { isInside(it.view, slot) }?.focusFirst()
+                if (p == Page.HOME && !inSlot) main.post { if (!scroller.hasFocus()) navItems[page]?.requestFocus() }
             }
             if (ZenStream.authToken != null) {
                 // ZenStream : affiche les favoris locaux au lieu d'appeler Stremio.library.
                 val zenItems = if (p == Page.HOME) WatchHistory.getAll(this) else ZenStreamLibrary.getAll(this)
                 show(HomeLibrary(zenItems), force = true)
                 refreshLibrary = {
-                    show(HomeLibrary(if (p == Page.HOME) WatchHistory.getAll(this) else ZenStreamLibrary.getAll(this)), force = true)
+                    show(HomeLibrary(if (p == Page.HOME) WatchHistory.getAll(this) else ZenStreamLibrary.getAll(this)))
                 }
             } else {
                 val remembered = library.takeIf { it.isNotEmpty() }
