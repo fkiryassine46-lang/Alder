@@ -146,7 +146,10 @@ abstract class Screen : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemUI()
+        if (hasFocus) {
+            hideSystemUI()
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
     }
 
         override fun onCreate(savedInstanceState: android.os.Bundle?) {
@@ -1220,7 +1223,7 @@ abstract class Screen : Activity() {
             pathView.visibility = if (path == null) View.GONE else View.VISIBLE
             if (path != null) {
                 val steps = path.split(" ? ")
-                pathView.text = changeLine(steps.dropLast(1).joinToString("  ·  ", postfix = "  ·  ") + "**" + steps.last() + "**")
+                pathView.text = changeLine(steps.dropLast(1).joinToString("  |  ", postfix = "  ·  ") + "**" + steps.last() + "**")
             }
             detailScroll.scrollTo(0, 0)
         }
