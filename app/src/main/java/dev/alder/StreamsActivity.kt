@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextClock
 import org.json.JSONArray
+import org.json.JSONObject
 import java.util.Locale
 
 // Finds the sources for one video. Normally it picks one and hands the player a short list to fall back on, so Play
@@ -72,9 +73,9 @@ class StreamsActivity : Screen() {
             logo, dp(200), failed = { logo.visibility = View.GONE }) { fallback.visibility = View.GONE }
         val episodeInfo = column(Gravity.START).apply {
             addView(text(listOfNotNull(where.firstOrNull(), intent.getStringExtra("runtime"))
-                .joinToString(" · "), SMALL, bold = true, color = TEXT_2).onArt())
+                .joinToString(" / "), SMALL, bold = true, color = TEXT_2).onArt())
             // The mock's 23 sp: the screen title's size crowded the count.
-            addView(text(where.drop(1).joinToString(" · ").ifBlank { name }, NAME_SIZE, serif = true).onArt().apply {
+            addView(text(where.drop(1).joinToString(" / ").ifBlank { name }, NAME_SIZE, serif = true).onArt().apply {
                 maxLines = 1; ellipsize = TextUtils.TruncateAt.END
             }, wrap().apply { topMargin = dp(2) })
         }
@@ -288,6 +289,9 @@ class StreamsActivity : Screen() {
                     torrents[i] = streams.getOrNull()?.torrents ?: 0
                     links[i] = streams.getOrNull()?.links ?: 0
                     answers[i] = streams.getOrNull()?.playable.orEmpty()
+                    val needsPublic = answers[i].isNullOrEmpty() && ZenStream.rdKey != null &&
+                        addon.transportUrl.contains("torrentio.strem.fun", ignoreCase = true)
+                    if (needsPublic) answers[i] = null
                     if (answers.all { it != null }) {
                         if (pick || listed) showList() else tryStart()
                     } else if (!pick) {
@@ -298,6 +302,18 @@ class StreamsActivity : Screen() {
                         }
                     } else if (pick && answers.any { it != null }) {
                         showList()
+                    }
+                    if (needsPublic) {
+                        background({
+                            val json = JSONObject(Http.get("https://torrentio.strem.fun/stream/$type/$videoId.json", timeoutMs = 15_000))
+                            json.optJSONArray("streams").objects().mapNotNull { Stream.from(it, allowTorrents = true) }
+                        }) { publicStreams ->
+                            answers[i] = publicStreams.getOrNull().orEmpty()
+                            if (answers.all { it != null }) {
+                                if (pick || listed) showList() else tryStart()
+                            } else if (!pick) { tryStart()
+                            } else if (pick && answers.any { it != null }) { showList() }
+                        }
                     }
                 }
             }
@@ -393,6 +409,40 @@ class StreamsActivity : Screen() {
         intent.removeExtra("startOver")
     }
 
+    private fun cacheAndPlay(s: Stream) {
+        val rdKey = ZenStream.rdKey ?: return
+        val torrent = s.torrent ?: return
+        val toast = android.widget.Toast.makeText(this, "Mise en cache sur Real-Debrid\u2026", android.widget.Toast.LENGTH_LONG)
+        toast.show()
+        background({
+            val rdId = RealDebrid.addMagnet(rdKey, torrent.infoHash, torrent.trackers)
+            RealDebrid.selectFiles(rdKey, rdId)
+            val deadline = System.currentTimeMillis() + 5 * 60_000L
+            var info: JSONObject
+            do {
+                Thread.sleep(3_000)
+                info = RealDebrid.getInfo(rdKey, rdId)
+            } while (info.optString("status") !in listOf("downloaded", "magnet_error", "error", "virus", "dead") && System.currentTimeMillis() < deadline)
+            if (info.optString("status") != "downloaded") throw Exception("RD: ${info.optString("status")}")
+            val link = info.optJSONArray("links")?.optString(0) ?: throw Exception("no links")
+            RealDebrid.unrestrict(rdKey, link)
+        }) { result ->
+            toast.cancel()
+            result.fold(
+                onSuccess = { url ->
+                    val rdStream = Stream(s.title, s.description, url, emptyMap(), s.size, s.filename, s.bingeGroup, null)
+                    val chosen = JSONArray(listOf(rdStream.toJson())).toString()
+                    if (intent.getBooleanExtra("fromPlayer", false)) { setResult(RESULT_OK, Intent().putExtra("sources", chosen)); finish() }
+                    else launchPlayer(chosen, picked = true)
+                },
+                onFailure = { e ->
+                    android.util.Log.w("Alder", "RD cache failed", e)
+                    android.widget.Toast.makeText(this, "\u00c9chec mise en cache RD", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
+    }
+
     private fun streamRow(s: Stream, addon: String, best: Boolean): View {
         val quality = text(if (s.height > 0) "${s.height}p" else getString(R.string.streams_auto), BODY, bold = true).onArt()
         val detail = if (asAddonWrites) addonRowText(s, best) else LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -412,6 +462,7 @@ class StreamsActivity : Screen() {
             }
             alpha = if (s.height in 1..719) 0.48f else 1f
             setOnClickListener {
+                if (s.torrent != null && ZenStream.rdKey != null) return@setOnClickListener cacheAndPlay(s)
                 val chosen = JSONArray(listOf(s.toJson())).toString()
                 // Opened from the player (Change stream): it's still there, paused, and plays this from the same second.
                 if (intent.getBooleanExtra("fromPlayer", false)) {
@@ -431,7 +482,7 @@ class StreamsActivity : Screen() {
             .onArt().apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         addView(name)
         // Every line the add-on wrote, run together: AIOStreams puts one fact per line, which fit three sources a screen.
-        addView(text(s.description.lines().map(String::trim).filter(String::isNotEmpty).joinToString("  ·  "), SMALL, color = TEXT)
+        addView(text(s.description.lines().map(String::trim).filter(String::isNotEmpty).joinToString("  |  "), SMALL, color = TEXT)
             .onArt().apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
     }
 
@@ -541,7 +592,7 @@ internal fun languageName(code: String) =
 
 /** A source's own words on one run: "Torrentio 4k  —  Night of the Living Dead 1968 2160p BluRay  ·  ?? 52 ?? 4.35 GB ?? YTS". */
 internal fun addonWords(s: Stream): String = listOf(s.title, s.description)
-    .map { it.lines().map(String::trim).filter(String::isNotEmpty).joinToString("  ·  ") }
+    .map { it.lines().map(String::trim).filter(String::isNotEmpty).joinToString("  |  ") }
     .filter(String::isNotEmpty).joinToString("  —  ")
 
 internal fun sourceSize(size: Long): String = when {
@@ -565,7 +616,7 @@ internal fun sourceSummary(s: Stream): String {
         Regex("avc|[xh].?264").containsMatchIn(words) -> "AVC"
         else -> null
     }
-    return listOfNotNull(release, codec, audioSummary(words)).joinToString(" · ")
+    return listOfNotNull(release, codec, audioSummary(words)).joinToString(" / ")
 }
 
 /**

@@ -61,7 +61,7 @@ internal suspend fun <T> withCancellation(
 @Suppress("UNUSED_PARAMETER")
 internal fun torrentEpisodeFileIndex(files: List<Any>, episode: Pair<Int, Int>): Int? = null
 
-class TorrentSource private constructor(val infoHash: String, val fileIndex: Int?, private val trackers: List<String>) {
+class TorrentSource private constructor(val infoHash: String, val fileIndex: Int?, internal val trackers: List<String>) {
     // The add-on's trackers, then a few public ones (as NuvioTV does): add-ons often name one tracker or none.
     val magnet: String get() = buildString {
         append("magnet:?xt=urn:btih:").append(infoHash)
