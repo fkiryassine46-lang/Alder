@@ -43,6 +43,7 @@ class TvActivity : Screen() {
     private var backTarget: (() -> Unit)? = null
     private var currentUrl: String? = null
     private var fullscreenContainer: FrameLayout? = null
+    private var fullscreenPlayerView: PlayerView? = null
     private var isFullscreen = false
     private var customKeyboard: LinearLayout? = null
     private var kbEditText: EditText? = null
@@ -655,7 +656,7 @@ class TvActivity : Screen() {
 
     private fun releasePlayer() {
         if (isFullscreen) { fullscreenContainer?.removeAllViews(); root.removeView(fullscreenContainer); fullscreenContainer = null; isFullscreen = false }
-        exoPlayer?.release(); exoPlayer = null; inlinePlayerView = null; playerPanel = null; currentUrl = null
+        exoPlayer?.release(); exoPlayer = null; inlinePlayerView = null; fullscreenPlayerView = null; playerPanel = null; currentUrl = null
     }
 
     private fun playInline(url: String, name: String) {
@@ -664,7 +665,7 @@ class TvActivity : Screen() {
             val lc = DefaultLoadControl.Builder().setBufferDurationsMs(30000, 120000, 2000, 5000).build()
             val ts = DefaultTrackSelector(this); ts.setParameters(ts.buildUponParameters().setTunnelingEnabled(true))
             exoPlayer = ExoPlayer.Builder(this).setLoadControl(lc).setTrackSelector(ts).build()
-            val pv = PlayerView(this); pv.player = exoPlayer; pv.useController = false; pv.isFocusable = false; inlinePlayerView = pv
+            val pv = layoutInflater.inflate(R.layout.player_texture, null) as PlayerView; pv.player = exoPlayer; pv.isFocusable = false; inlinePlayerView = pv
             pv.isClickable = true; pv.setOnClickListener {
                 if (isFullscreen) { if (packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) showFullscreenInfoBar() else exitFullscreen() } else enterFullscreen()
             }
@@ -830,7 +831,6 @@ class TvActivity : Screen() {
         (inlinePlayerView?.parent as? ViewGroup)?.removeView(inlinePlayerView)
         fullscreenContainer = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()); addView(inlinePlayerView, FrameLayout.LayoutParams(-1, -1)) }
         root.addView(fullscreenContainer, FrameLayout.LayoutParams(-1, -1))
-
         showFullscreenInfoBar()
     }
 
@@ -906,10 +906,15 @@ class TvActivity : Screen() {
         Thread {
             val items = XtreamApi.epgListing(prov, streamId)
             main.post {
-                for (item in items.take(6)) {
+                val nowMs = System.currentTimeMillis()
+                val epgSdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).apply { timeZone = TimeZone.getTimeZone("UTC") }
+                val upcoming = items.filter { try { (epgSdf.parse(it.optString("end", ""))?.time ?: 0L) >= nowMs } catch (_: Exception) { false } }
+                for (item in upcoming.take(6)) {
                     val rawTitle = item.optString("title", "")
                     val title = try { String(android.util.Base64.decode(rawTitle, 0)).trim() } catch (_: Exception) { rawTitle }
-                    val nowPlaying = item.optInt("now_playing", 0) == 1
+                    val start = try { epgSdf.parse(item.optString("start", ""))?.time ?: 0L } catch (_: Exception) { 0L }
+                    val end = try { epgSdf.parse(item.optString("end", ""))?.time ?: 0L } catch (_: Exception) { 0L }
+                    val nowPlaying = start <= nowMs && nowMs <= end
                     val timeStr = "${fmtEpg(item.optString("start", ""))} ~ ${fmtEpg(item.optString("end", ""))}"
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, dp(6))

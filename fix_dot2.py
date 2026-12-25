@@ -1,0 +1,6 @@
+﻿f=open(r'app\src\main\java\dev\alder\Screen.kt','rb')
+c=f.read(); f.close()
+count=c.count(b'\xb7')
+c=c.replace(b'  \xb7  ', b'  |  ')
+open(r'app\src\main\java\dev\alder\Screen.kt','wb').write(c)
+print('Remplace', count, 'occurrence(s)')

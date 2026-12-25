@@ -1,4 +1,4 @@
-Ôªøpackage dev.alder
+package dev.alder
 
 import android.content.Intent
 import android.graphics.Color
@@ -58,8 +58,8 @@ class StreamsActivity : Screen() {
             return finish()
         }
         val name = intent.getStringExtra("name") ?: ""
-        val episode = intent.getStringExtra("episode") ?: intent.getStringExtra("label")?.removePrefix(name)?.trim(' ', '¬∑')
-        val where = episode?.split("¬∑")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        val episode = intent.getStringExtra("episode") ?: intent.getStringExtra("label")?.removePrefix(name)?.trim(' ', '∑')
+        val where = episode?.split("∑")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
         val logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START }
         val fallback = text(name, SERIF_NAME, serif = true).onArt().apply {
             gravity = Gravity.CENTER_VERTICAL; maxLines = 2; ellipsize = TextUtils.TruncateAt.END
@@ -72,9 +72,9 @@ class StreamsActivity : Screen() {
             logo, dp(200), failed = { logo.visibility = View.GONE }) { fallback.visibility = View.GONE }
         val episodeInfo = column(Gravity.START).apply {
             addView(text(listOfNotNull(where.firstOrNull(), intent.getStringExtra("runtime"))
-                .joinToString(" ¬∑ "), SMALL, bold = true, color = TEXT_2).onArt())
+                .joinToString(" ∑ "), SMALL, bold = true, color = TEXT_2).onArt())
             // The mock's 23 sp: the screen title's size crowded the count.
-            addView(text(where.drop(1).joinToString(" ¬∑ ").ifBlank { name }, NAME_SIZE, serif = true).onArt().apply {
+            addView(text(where.drop(1).joinToString(" ∑ ").ifBlank { name }, NAME_SIZE, serif = true).onArt().apply {
                 maxLines = 1; ellipsize = TextUtils.TruncateAt.END
             }, wrap().apply { topMargin = dp(2) })
         }
@@ -197,7 +197,7 @@ class StreamsActivity : Screen() {
         }) { result ->
             val (addons, anyStreams) = result.getOrElse {
                 val failure = failureOf(it)
-                // Pour les users ZenStream, SIGN_IN vient de Stremio ‚Äî message non pertinent.
+                // Pour les users ZenStream, SIGN_IN vient de Stremio ó message non pertinent.
                 if (ZenStream.authToken == null || failure != Failure.SIGN_IN) {
                     status.text = failureMessage(R.string.streams_load_failed, failure, source = "Stremio", advice = false)
                 }
@@ -271,7 +271,7 @@ class StreamsActivity : Screen() {
             fun tryStart(allowGaps: Boolean = false) {
                 if (started || pick || listed || stopped || isFinishing || isDestroyed) return
                 val ready = readyStreams(answers, allowGaps)
-                val best = rank(ready.filter { it.isVideo && it.playableOn(tv) && wanted(it) }, videoId)
+                val best = rank(ready.filter { it.isVideo && it.playableOn(tv) && wanted(it) && (it.torrent == null || supportsTorrentPlayback) }, videoId)
                 if (best.isEmpty() && answers.any { it == null }) return
                 if (best.isEmpty()) return showList()
                 started = true
@@ -280,7 +280,7 @@ class StreamsActivity : Screen() {
             }
 
             addons.forEachIndexed { i, addon ->
-                background({ addon.streams(type, videoId, allowTorrents = supportsTorrentPlayback) }) { streams ->
+                background({ addon.streams(type, videoId, allowTorrents = true) }) { streams ->
                     streams.exceptionOrNull()?.let { e ->
                         failures[i] = e
                         android.util.Log.w("Alder", "streams from ${addon.name} failed", e)
@@ -292,7 +292,7 @@ class StreamsActivity : Screen() {
                         if (pick || listed) showList() else tryStart()
                     } else if (!pick) {
                         tryStart()
-                        if (!started && !waitingForEarlier && readyStreams(answers, true).any { it.isVideo && it.playableOn(tv) && wanted(it) }) {
+                        if (!started && !waitingForEarlier && readyStreams(answers, true).any { it.isVideo && it.playableOn(tv) && wanted(it) && (it.torrent == null || supportsTorrentPlayback) }) {
                             waitingForEarlier = true
                             main.postDelayed({ tryStart(allowGaps = true) }, 800)
                         }
@@ -423,7 +423,7 @@ class StreamsActivity : Screen() {
         }
     }
 
-    /** Settings ‚Ä∫ Source list ‚Ä∫ As the add-on writes it: the add-on's own lines, as Stremio shows them. */
+    /** Settings õ Source list õ As the add-on writes it: the add-on's own lines, as Stremio shows them. */
     private fun addonRowText(s: Stream, best: Boolean) = column(Gravity.START).apply {
         val name = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         if (best) name.addView(bestTag(), wrap().apply { marginEnd = dp(7) })
@@ -431,7 +431,7 @@ class StreamsActivity : Screen() {
             .onArt().apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         addView(name)
         // Every line the add-on wrote, run together: AIOStreams puts one fact per line, which fit three sources a screen.
-        addView(text(s.description.lines().map(String::trim).filter(String::isNotEmpty).joinToString("  ¬∑  "), SMALL, color = TEXT)
+        addView(text(s.description.lines().map(String::trim).filter(String::isNotEmpty).joinToString("  ∑  "), SMALL, color = TEXT)
             .onArt().apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
     }
 
@@ -441,13 +441,13 @@ class StreamsActivity : Screen() {
         setPadding(dp(5), dp(2), dp(5), dp(2))
     }
 
-    /** Settings ‚Ä∫ Source list ‚Ä∫ Clean: Alder's columns, read from the add-on's names (see Stream). */
+    /** Settings õ Source list õ Clean: Alder's columns, read from the add-on's names (see Stream). */
     private fun sourceFacts(detail: LinearLayout, s: Stream, addon: String, best: Boolean) {
         if (best) detail.addView(bestTag(), wrap().apply { marginEnd = dp(7) })
         detail.addView(text(sourceSummary(s), BODY, bold = true, color = TEXT_2).onArt().apply {
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(if (best) 190 else 215)
         }, wrap().apply { marginEnd = dp(6) })
-        // The debrid service first ("RD ‚ö°": cached on Real-Debrid, starts at once), then the release's own tags.
+        // The debrid service first ("RD ?": cached on Real-Debrid, starts at once), then the release's own tags.
         val sourceTag = if (s.torrent != null) getString(R.string.streams_tag_p2p) else null
         // Release and audio are in the summary already; seeders follow P2P, as they say whether it will start.
         val shared = listOf("BluRay", "WEB", "Atmos", "TrueHD", "DTS-HD")
@@ -539,13 +539,13 @@ internal fun streamSpokenTag(s: Stream, audioLanguage: String): String? {
 internal fun languageName(code: String) =
     Locale(code).getDisplayLanguage(Locale.getDefault()).ifBlank { code }.replaceFirstChar { it.titlecase(Locale.getDefault()) }
 
-/** A source's own words on one run: "Torrentio 4k  ‚Äî  Night of the Living Dead 1968 2160p BluRay  ¬∑  üë§ 52 üíæ 4.35 GB ‚öôÔ∏è YTS". */
+/** A source's own words on one run: "Torrentio 4k  ó  Night of the Living Dead 1968 2160p BluRay  ∑  ?? 52 ?? 4.35 GB ?? YTS". */
 internal fun addonWords(s: Stream): String = listOf(s.title, s.description)
-    .map { it.lines().map(String::trim).filter(String::isNotEmpty).joinToString("  ¬∑  ") }
-    .filter(String::isNotEmpty).joinToString("  ‚Äî  ")
+    .map { it.lines().map(String::trim).filter(String::isNotEmpty).joinToString("  ∑  ") }
+    .filter(String::isNotEmpty).joinToString("  ó  ")
 
 internal fun sourceSize(size: Long): String = when {
-    size <= 0 -> "‚Äî"
+    size <= 0 -> "ó"
     size >= 1_000_000_000 -> String.format(Locale.US, "%.1f GB", size / 1_000_000_000.0)
     else -> "${(size / 1_000_000.0).toInt()} MB"
 }
@@ -565,7 +565,7 @@ internal fun sourceSummary(s: Stream): String {
         Regex("avc|[xh].?264").containsMatchIn(words) -> "AVC"
         else -> null
     }
-    return listOfNotNull(release, codec, audioSummary(words)).joinToString(" ¬∑ ")
+    return listOfNotNull(release, codec, audioSummary(words)).joinToString(" ∑ ")
 }
 
 /**
