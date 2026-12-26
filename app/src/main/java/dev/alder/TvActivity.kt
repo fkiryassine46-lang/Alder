@@ -64,7 +64,29 @@ class TvActivity : Screen() {
     private var fsProv: XtreamApi.Provider? = null
     private var currentChannelList: List<XtreamApi.Channel> = emptyList()
     private var currentChannelIndex: Int = -1
-
+    private var isMacMode = false
+    private var isBlocked = false
+    private var macTimer: java.util.Timer? = null
+    private fun startMacTimer() {
+        macTimer?.cancel()
+        if (!isMacMode) return
+        macTimer = java.util.Timer()
+        macTimer!!.scheduleAtFixedRate(object : java.util.TimerTask() {
+            override fun run() {
+                val rawId = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: "000000000000"
+                try {
+                    val conn = java.net.URL("https://zenstream.tech/api/mac/$rawId").openConnection() as java.net.HttpURLConnection
+                    conn.connectTimeout = 5000; conn.readTimeout = 5000
+                    val code = conn.responseCode
+                    if ((code == 403 || code == 404) && !isBlocked) {
+                        val msg = if (code == 403) "Abonnement inactif.\nContactez votre administrateur." else "Appareil non trouve.\nContactez votre administrateur."
+                        runOnUiThread { if (!isDestroyed && !isFinishing) { isBlocked = true; releasePlayer(); root.removeAllViews(); showBlockedScreen(msg) } }
+                    }
+                } catch (e: Exception) { }
+            }
+        }, 10_000L, 10_000L)
+    }
+    private fun stopMacTimer() { macTimer?.cancel(); macTimer = null }
     enum class ContentType { LIVE, VOD, SERIES }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,8 +99,8 @@ class TvActivity : Screen() {
         if (prov == null) {
             showConnectionTypePicker()
         } else {
-            val isMacMode = getSharedPreferences("zen_iptv", MODE_PRIVATE).getBoolean("zen_mac_mode", false)
-            if (isMacMode) checkMacAndStart() else showTypePicker(prov)
+            isMacMode = getSharedPreferences("zen_iptv", MODE_PRIVATE).getBoolean("zen_mac_mode", false)
+            if (isMacMode) { checkMacAndStart(); startMacTimer() } else showTypePicker(prov)
         }
     }
 
@@ -100,8 +122,8 @@ class TvActivity : Screen() {
                         XtreamApi.save(this, newProv)
                         main.post { showTypePicker(newProv) }
                     }
-                    403 -> main.post { showBlockedScreen("Abonnement inactif.\nContactez votre administrateur.") }
-                    404 -> main.post { showBlockedScreen("Appareil non trouvé.\nContactez votre administrateur.") }
+                    403 -> main.post { XtreamApi.clear(this@TvActivity); showBlockedScreen("Abonnement inactif.\nContactez votre administrateur.") }
+                    404 -> main.post { XtreamApi.clear(this@TvActivity); showBlockedScreen("Appareil non trouvé.\nContactez votre administrateur.") }
                     else -> {
                         val prov = XtreamApi.provider(this)
                         main.post { if (prov != null) showTypePicker(prov) else showConnectionTypePicker() }
@@ -125,7 +147,7 @@ class TvActivity : Screen() {
             val btn = text("\uD83D\uDD04 Réessayer", 14f, bold = true, color = 0xFF000000.toInt())
             btn.background = GradientDrawable().also { it.setColor(0xFF1DB954.toInt()); it.setCornerRadius(dp(8).toFloat()) }
             btn.setPadding(dp(32), dp(12), dp(32), dp(12)); btn.isFocusable = true; btn.isClickable = true
-            btn.setOnClickListener { checkMacAndStart() }
+            btn.setOnClickListener { isBlocked = false; checkMacAndStart() }
             addView(btn)
         }
         root.addView(col, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
@@ -352,7 +374,11 @@ class TvActivity : Screen() {
                             val obj = org.json.JSONObject(body)
                             val newProv = XtreamApi.Provider(obj.optString("name", "ZenStream"), obj.getString("xtream_url"), obj.getString("xtream_user"), obj.getString("xtream_pass"))
                             XtreamApi.save(this@TvActivity, newProv)
-                            main.post { showTypePicker(newProv) }
+                        main.post { showTypePicker(newProv) }
+                        } else if (conn.responseCode == 403) {
+                            main.post { XtreamApi.clear(this@TvActivity); showBlockedScreen("Abonnement inactif.\nContactez votre administrateur.") }
+                        } else if (conn.responseCode == 404) {
+                            main.post { XtreamApi.clear(this@TvActivity); showBlockedScreen("Appareil non trouve.\nContactez votre administrateur.") }
                         } else {
                             main.post { this.text = "\uD83D\uDD04 Actualiser"; isEnabled = true }
                         }
@@ -379,7 +405,7 @@ class TvActivity : Screen() {
             })
             addView(text(label, 17f, bold = true).apply { gravity = Gravity.CENTER; textAlignment = TextView.TEXT_ALIGNMENT_CENTER })
             setOnFocusChangeListener { _, f -> applyBg(f) }
-            setOnClickListener { showMain(type, prov) }
+            setOnClickListener { if (getSharedPreferences("zen_iptv", MODE_PRIVATE).getBoolean("zen_mac_mode", false)) { val rid = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: "000000000000"; Thread { try { val uc = java.net.URL("https://zenstream.tech/api/mac/$rid").openConnection() as java.net.HttpURLConnection; uc.connectTimeout = 5000; uc.readTimeout = 5000; when (uc.responseCode) { 200 -> { val o = org.json.JSONObject(uc.inputStream.bufferedReader().readText()); val np = XtreamApi.Provider(o.optString("name","ZenStream"),o.getString("xtream_url"),o.getString("xtream_user"),o.getString("xtream_pass")); XtreamApi.save(this@TvActivity,np); main.post { showMain(type,np) } }; 403 -> main.post { XtreamApi.clear(this@TvActivity); showBlockedScreen("Abonnement inactif.\nContactez votre administrateur.") }; 404 -> main.post { XtreamApi.clear(this@TvActivity); showBlockedScreen("Appareil non trouve.\nContactez votre administrateur.") }; else -> main.post { showMain(type,prov) } } } catch(e:Exception){ main.post { showMain(type,prov) } } }.start() } else showMain(type,prov) }
         }
         return card
     }
@@ -664,7 +690,7 @@ class TvActivity : Screen() {
 
     override fun onPause() { exoPlayer?.pause(); super.onPause() }
     override fun onResume() { super.onResume(); if (currentUrl != null) exoPlayer?.play() }
-    override fun onDestroy() { releasePlayer(); super.onDestroy() }
+    override fun onDestroy() { stopMacTimer(); releasePlayer(); super.onDestroy() }
 
     private fun releasePlayer() {
         if (isFullscreen) { fullscreenContainer?.removeAllViews(); root.removeView(fullscreenContainer); fullscreenContainer = null; isFullscreen = false }
