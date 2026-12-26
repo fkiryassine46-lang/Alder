@@ -38,7 +38,9 @@ class TvActivity : Screen() {
     private val FAV_ID = "__fav__"
     private val FAV_CAT = XtreamApi.Category(FAV_ID, "\u2B50 Favoris")
     private val HIST_ID = "__hist__"
-    private val HIST_CAT = XtreamApi.Category(HIST_ID, "\u231A Vu r\u00E9cemment")
+    private val HIST_CAT = XtreamApi.Category(HIST_ID, "\u231A History")
+    private val ALL_ID = "__all__"
+    private val ALL_CAT = XtreamApi.Category(ALL_ID, "All")
     private var exoPlayer: ExoPlayer? = null
     private var backTarget: (() -> Unit)? = null
     private var currentUrl: String? = null
@@ -439,7 +441,7 @@ class TvActivity : Screen() {
             main.post {
                 loading.visibility = View.GONE; categories = cats
                 if (cats.isEmpty()) { loading.text = getString(R.string.iptv_no_categories); loading.visibility = View.VISIBLE; return@post }
-                val displayCats = if (type == ContentType.LIVE) listOf(FAV_CAT, HIST_CAT) + cats else listOf(HIST_CAT) + cats
+                val displayCats = if (type == ContentType.LIVE) listOf(ALL_CAT, FAV_CAT, HIST_CAT) + cats else listOf(ALL_CAT, HIST_CAT) + cats
                 displayCats.forEach { catLayout?.addView(catRow(it, prov)) }
                 val lc = if (type == ContentType.LIVE) loadLastChan() else null
                 val initCat = if (lc != null) displayCats.firstOrNull { it.id == lc[3] } ?: displayCats.first() else displayCats.first()
@@ -458,7 +460,7 @@ class TvActivity : Screen() {
 
     private fun selectCat(cat: XtreamApi.Category, prov: XtreamApi.Provider) {
         selectedCat = cat
-        val displayCats = if (currentType == ContentType.LIVE) listOf(FAV_CAT, HIST_CAT) + categories else listOf(HIST_CAT) + categories
+        val displayCats = if (currentType == ContentType.LIVE) listOf(ALL_CAT, FAV_CAT, HIST_CAT) + categories else listOf(ALL_CAT, HIST_CAT) + categories
         catLayout?.let { ll -> displayCats.forEachIndexed { i, c -> (ll.getChildAt(i) as? TextView)?.setTextColor(if (c.id == cat.id) 0xFF1DB954.toInt() else 0xFFCCCCCC.toInt()) } }
         chanLayout?.removeAllViews()
         chanLayout?.addView(text(getString(R.string.iptv_loading), 14f, color = 0xFF9966AA.toInt()).apply { setPadding(dp(16), dp(16), dp(16), dp(16)) })
@@ -491,6 +493,16 @@ class TvActivity : Screen() {
                 }
                 chanLayout?.addView(row)
             }
+            return
+        }
+        if (cat.id == ALL_ID) {
+            Thread {
+                when (currentType) {
+                    ContentType.LIVE -> { val chans = XtreamApi.allChannels(prov).take(300); val favIds = XtreamApi.getFavoriteChannels(this).map { it.id }.toSet(); main.post { chanLayout?.removeAllViews(); if (chans.isEmpty()) { chanLayout?.addView(msgView()); return@post }; currentChannelList = chans; chans.forEach { chanLayout?.addView(chanRow(it, prov, favIds.contains(it.id))) } } }
+                    ContentType.VOD -> { val vods = XtreamApi.allVodStreams(prov).take(500); main.post { chanLayout?.removeAllViews(); if (vods.isEmpty()) chanLayout?.addView(msgView()) else addGrid(vods, { v -> v.icon }, { v -> v.name }, { v -> play(XtreamApi.vodUrl(prov, v), v.name, "iptv_vod:${v.id}", "movie") }) } }
+                    ContentType.SERIES -> { val series = XtreamApi.allSeries(prov).take(500); main.post { chanLayout?.removeAllViews(); if (series.isEmpty()) chanLayout?.addView(msgView()) else addGrid(series, { s -> s.icon }, { s -> s.name }, { s -> showEpisodes(s, prov) }) } }
+                }
+            }.start()
             return
         }
         Thread {

@@ -96,6 +96,25 @@ object XtreamApi {
         result.sortWith(compareBy({ it.seasonNum }, { it.epNum })); result
     } catch (_: Exception) { emptyList() }
 
+    fun allChannels(p: Provider, limit: Int = 300): List<Channel> =
+        arr(api(p, "get_live_streams")).mapNotNull {
+            val id = it.optString("stream_id"); if (id.isEmpty()) null else
+            Channel(id, it.optString("name"), it.optString("stream_icon").takeIf { s -> s.isNotEmpty() }, it.optString("category_id", "0"))
+        }
+
+    fun allVodStreams(p: Provider, limit: Int = 300): List<VodContent> =
+        arr(api(p, "get_vod_streams")).mapNotNull {
+            val id = it.optString("stream_id"); if (id.isEmpty()) null else
+            VodContent(id, it.optString("name"), it.optString("stream_icon").takeIf { s -> s.isNotEmpty() },
+                it.optString("category_id", "0"), it.optString("container_extension", "mp4"))
+        }
+
+    fun allSeries(p: Provider, limit: Int = 300): List<SeriesInfo> =
+        arr(api(p, "get_series")).mapNotNull {
+            val id = it.optString("series_id"); if (id.isEmpty()) null else
+            SeriesInfo(id, it.optString("name"), it.optString("cover").takeIf { s -> s.isNotEmpty() }, it.optString("category_id", "0"))
+        }
+
     fun streamUrl(p: Provider, ch: Channel) = "${p.url}/live/${p.username}/${p.password}/${ch.id}.ts"
     fun vodUrl(p: Provider, v: VodContent) = "${p.url}/movie/${p.username}/${p.password}/${v.id}.${v.ext}"
     fun episodeUrl(p: Provider, ep: Episode) = "${p.url}/series/${p.username}/${p.password}/${ep.id}.${ep.ext}"
