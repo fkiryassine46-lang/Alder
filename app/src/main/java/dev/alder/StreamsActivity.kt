@@ -281,7 +281,7 @@ class StreamsActivity : Screen() {
             }
 
             addons.forEachIndexed { i, addon ->
-                background({ addon.streams(type, videoId, allowTorrents = true) }) { streams ->
+                background({ addon.streams(type, videoId, allowTorrents = false) }) { streams ->
                     streams.exceptionOrNull()?.let { e ->
                         failures[i] = e
                         android.util.Log.w("Alder", "streams from ${addon.name} failed", e)
@@ -306,7 +306,7 @@ class StreamsActivity : Screen() {
                     if (needsPublic) {
                         background({
                             val json = JSONObject(Http.get("https://torrentio.strem.fun/stream/$type/$videoId.json", timeoutMs = 15_000))
-                            json.optJSONArray("streams").objects().mapNotNull { Stream.from(it, allowTorrents = true) }
+                            json.optJSONArray("streams").objects().mapNotNull { Stream.from(it, allowTorrents = false) }
                         }) { publicStreams ->
                             answers[i] = publicStreams.getOrNull().orEmpty()
                             if (answers.all { it != null }) {

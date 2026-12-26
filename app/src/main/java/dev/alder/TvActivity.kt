@@ -663,7 +663,7 @@ class TvActivity : Screen() {
         currentUrl = url
         if (exoPlayer == null) {
             val lc = DefaultLoadControl.Builder().setBufferDurationsMs(30000, 120000, 2000, 5000).build()
-            val ts = DefaultTrackSelector(this); ts.setParameters(ts.buildUponParameters().setTunnelingEnabled(true))
+            val ts = DefaultTrackSelector(this); ts.setParameters(ts.buildUponParameters().setTunnelingEnabled(false))
             exoPlayer = ExoPlayer.Builder(this).setLoadControl(lc).setTrackSelector(ts).build()
             val pv = layoutInflater.inflate(R.layout.player_texture, null) as PlayerView; pv.player = exoPlayer; pv.isFocusable = false; inlinePlayerView = pv
             pv.isClickable = true; pv.setOnClickListener {
@@ -671,7 +671,7 @@ class TvActivity : Screen() {
             }
             playerPanel?.removeAllViews(); playerPanel?.addView(pv, FrameLayout.LayoutParams(-1, -1))
         } else { exoPlayer?.stop() }
-        exoPlayer?.setMediaItem(MediaItem.fromUri(url)); exoPlayer?.prepare(); exoPlayer?.play()
+        val mi = MediaItem.Builder().setUri(url).setMimeType(androidx.media3.common.MimeTypes.VIDEO_MP2T).build(); exoPlayer?.setMediaItem(mi); exoPlayer?.prepare(); exoPlayer?.play()
     }
 
     private fun showFullscreenInfoBar() {
