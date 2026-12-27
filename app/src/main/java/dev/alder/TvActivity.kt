@@ -164,14 +164,14 @@ class TvActivity : Screen() {
         root.removeAllViews()
         root.addView(ImageView(this).apply { setImageResource(R.drawable.iptv_bg); scaleType = ImageView.ScaleType.CENTER_CROP }, FrameLayout.LayoutParams(-1, -1))
         root.addView(View(this).apply { setBackgroundColor(0x18000000.toInt()) }, FrameLayout.LayoutParams(-1, -1))
-        fun connCard(label: String, icon: String, action: () -> Unit): View {
+        fun connCard(label: String, icon: String, iconRes: Int? = null, action: () -> Unit): View {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 isFocusable = true; isClickable = true
                 layoutParams = LinearLayout.LayoutParams(dp(260), dp(260)).also { it.setMargins(dp(18), 0, dp(18), 0) }
                 fun applyBg(f: Boolean) { background = GradientDrawable().also { it.setColor(if (f) 0xCC333355.toInt() else 0xCC1A1A33.toInt()); it.setCornerRadius(dp(20).toFloat()); it.setStroke(dp(2), if (f) 0xFFFFFFFF.toInt() else 0x44FFFFFF.toInt()) }; scaleX = if (f) 1.04f else 1f; scaleY = if (f) 1.04f else 1f }
                 applyBg(false); setPadding(dp(20), dp(20), dp(20), dp(20))
-                addView(TextView(this@TvActivity).apply { text = icon; textSize = 56f; gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(-1, -2).also { it.bottomMargin = dp(16) } })
+                if (iconRes != null) { addView(ImageView(this@TvActivity).apply { setImageResource(iconRes); layoutParams = LinearLayout.LayoutParams(dp(80), dp(80)).also { it.bottomMargin = dp(16) } }) } else { addView(TextView(this@TvActivity).apply { text = icon; textSize = 56f; gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(-1, -2).also { it.bottomMargin = dp(16) } }) }
                 addView(text(label, 17f, bold = true).apply { gravity = Gravity.CENTER; textAlignment = android.widget.TextView.TEXT_ALIGNMENT_CENTER })
                 setOnFocusChangeListener { _, f -> applyBg(f) }
                 setOnClickListener { action() }
@@ -180,8 +180,8 @@ class TvActivity : Screen() {
         }
         val btns = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            addView(connCard("XTREAM\nAPI", "\uD83D\uDD17") { showSetup() })
-            addView(connCard("CONNEXION\nMAC", "\uD83D\uDCF1") { showMacConnect() })
+            addView(connCard("XTREAM\nAPI", "", iconRes = R.drawable.ic_key_modern) { showSetup() })
+            addView(connCard("CONNEXION\nMAC", "", iconRes = R.drawable.ic_tv_modern) { showMacConnect() })
         }
         root.addView(btns, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         val titleTv = text("Choisir le mode de connexion", 20f, bold = true)
@@ -199,8 +199,8 @@ class TvActivity : Screen() {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             background = GradientDrawable().also { it.setColor(0xFF111122.toInt()); it.setCornerRadius(dp(16).toFloat()) }
             setPadding(dp(36), dp(36), dp(36), dp(36))
-            addView(TextView(this@TvActivity).apply { text = "\uD83D\uDCF1"; textSize = 48f; gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(-1, -2).also { it.bottomMargin = dp(12) } })
-            addView(text("Connexion par ID Appareil", 20f, bold = true), LinearLayout.LayoutParams(-1, -2).also { it.bottomMargin = dp(24) })
+            addView(ImageView(this@TvActivity).apply { setImageResource(R.drawable.ic_tv_modern); layoutParams = LinearLayout.LayoutParams(dp(80), dp(80)).also { it.bottomMargin = dp(12) } })
+            addView(text("Connexion par ID Appareil", 20f, bold = true).apply { gravity = Gravity.CENTER; textAlignment = android.widget.TextView.TEXT_ALIGNMENT_CENTER }, LinearLayout.LayoutParams(-1, -2).also { it.bottomMargin = dp(24) })
             addView(text("Votre ID Appareil :", 12f, color = 0xFF8888AA.toInt()), LinearLayout.LayoutParams(-1, -2))
             addView(TextView(this@TvActivity).apply {
                 text = deviceId; textSize = 18f; setTextColor(0xFF00E5C8.toInt())
@@ -211,10 +211,11 @@ class TvActivity : Screen() {
             }, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(6); it.bottomMargin = dp(20) })
             addView(text("Donnez cet ID à votre administrateur\npour activer votre abonnement.", 13f, color = 0xFF8888AA.toInt()).apply { gravity = Gravity.CENTER; textAlignment = android.widget.TextView.TEXT_ALIGNMENT_CENTER }, LinearLayout.LayoutParams(-1, -2).also { it.bottomMargin = dp(20) })
             addView(status, LinearLayout.LayoutParams(-1, -2).also { it.bottomMargin = dp(10) })
-            val refreshBtn = text("\uD83D\uDD04  Actualiser", 15f, bold = true, color = 0xFF000000.toInt())
+            val refreshBtn = text("Actualiser", 15f, bold = true, color = 0xFF000000.toInt())
             refreshBtn.background = GradientDrawable().also { it.setColor(0xFF1DB954.toInt()); it.setCornerRadius(dp(8).toFloat()) }
             refreshBtn.setPadding(dp(36), dp(14), dp(36), dp(14)); refreshBtn.gravity = Gravity.CENTER
             refreshBtn.isFocusable = true; refreshBtn.isClickable = true
+            refreshBtn.setOnFocusChangeListener { _, focused -> refreshBtn.background = GradientDrawable().also { it.setColor(if (focused) 0xFF8B5CF6.toInt() else 0xFF1DB954.toInt()); it.setCornerRadius(dp(8).toFloat()) } }
             refreshBtn.setOnClickListener {
                 status.text = "Connexion en cours..."; status.setTextColor(0xFFFFAA44.toInt()); refreshBtn.isEnabled = false
                 Thread {
@@ -311,6 +312,7 @@ class TvActivity : Screen() {
         btn.background = GradientDrawable().also { it.setColor(0xFF1DB954.toInt()); it.setCornerRadius(dp(8).toFloat()) }
         btn.setPadding(dp(36), dp(14), dp(36), dp(14)); btn.gravity = Gravity.CENTER
         btn.isFocusable = true; btn.isClickable = true
+        btn.setOnFocusChangeListener { _, focused -> btn.background = GradientDrawable().also { it.setColor(if (focused) 0xFF8B5CF6.toInt() else 0xFF1DB954.toInt()); it.setCornerRadius(dp(8).toFloat()) } }
         btn.setOnClickListener {
             val name = nF.text.toString().trim(); val url = uF.text.toString().trim()
             val user = usF.text.toString().trim(); val pass = pF.text.toString().trim()
@@ -347,7 +349,7 @@ class TvActivity : Screen() {
                 text = lbl; textSize = 13f; setTextColor(0xFFFFFFFF.toInt()); isFocusable = true; isClickable = true
                 setPadding(dp(20), dp(11), dp(20), dp(11))
                 layoutParams = LinearLayout.LayoutParams(-2, -2).also { it.bottomMargin = dp(10) }
-                fun applyBg(f: Boolean) { background = GradientDrawable().also { it.setColor(if (f) 0xCC333355.toInt() else 0xCC222244.toInt()); it.setCornerRadius(dp(10).toFloat()); it.setStroke(dp(1), if (f) 0xFFFFFFFF.toInt() else 0x33FFFFFF.toInt()) } }
+                fun applyBg(f: Boolean) { background = GradientDrawable().also { it.setColor(if (f) 0xFF8B5CF6.toInt() else 0xCC222244.toInt()); it.setCornerRadius(dp(10).toFloat()); it.setStroke(dp(1), if (f) 0xFFFFFFFF.toInt() else 0x33FFFFFF.toInt()) } }
                 applyBg(false)
                 setOnFocusChangeListener { _, f -> applyBg(f) }
                 setOnClickListener { action() }
@@ -361,12 +363,12 @@ class TvActivity : Screen() {
         root.addView(text("ID: $macAddr", 13f, color = 0xFFFFFF00.toInt()).apply { setPadding(0, 0, dp(20), 0) }, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.TOP).also { it.topMargin = dp(20) })
         // Bouton Actualiser en bas à droite
         val refreshBtn = TextView(this).apply {
-            text = "\uD83D\uDD04 Actualiser"
+            text = "Actualiser"
             textSize = 13f
             setTextColor(0xFFFFFFFF.toInt())
             isFocusable = true; isClickable = true
             setPadding(dp(20), dp(11), dp(20), dp(11))
-            fun applyBg(f: Boolean) { background = GradientDrawable().also { it.setColor(if (f) 0xCC333355.toInt() else 0xCC222244.toInt()); it.setCornerRadius(dp(10).toFloat()); it.setStroke(dp(1), if (f) 0xFFFFFFFF.toInt() else 0x33FFFFFF.toInt()) } }
+            fun applyBg(f: Boolean) { background = GradientDrawable().also { it.setColor(if (f) 0xFF8B5CF6.toInt() else 0xCC222244.toInt()); it.setCornerRadius(dp(10).toFloat()); it.setStroke(dp(1), if (f) 0xFFFFFFFF.toInt() else 0x33FFFFFF.toInt()) } }
             applyBg(false)
             setOnFocusChangeListener { _, f -> applyBg(f) }
             setOnClickListener {
@@ -386,10 +388,10 @@ class TvActivity : Screen() {
                         } else if (conn.responseCode == 404) {
                             main.post { XtreamApi.clear(this@TvActivity); showBlockedScreen("Appareil non trouve.\nContactez votre administrateur.") }
                         } else {
-                            main.post { this.text = "\uD83D\uDD04 Actualiser"; isEnabled = true }
+                            main.post { this.text = "Actualiser"; isEnabled = true }
                         }
                     } catch (e: Exception) {
-                        main.post { this.text = "\uD83D\uDD04 Actualiser"; isEnabled = true }
+                        main.post { this.text = "Actualiser"; isEnabled = true }
                     }
                 }.start()
             }
