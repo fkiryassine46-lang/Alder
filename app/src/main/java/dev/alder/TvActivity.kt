@@ -100,7 +100,7 @@ class TvActivity : Screen() {
             showConnectionTypePicker()
         } else {
             isMacMode = getSharedPreferences("zen_iptv", MODE_PRIVATE).getBoolean("zen_mac_mode", false)
-            if (isMacMode) { checkMacAndStart(); startMacTimer() } else showTypePicker(prov)
+            checkMacAndStart(); startMacTimer()
         }
     }
 
@@ -118,12 +118,19 @@ class TvActivity : Screen() {
                     200 -> {
                         val body = conn.inputStream.bufferedReader().readText()
                         val obj = org.json.JSONObject(body)
-                        val newProv = XtreamApi.Provider(obj.optString("name", "ZenStream"), obj.getString("xtream_url"), obj.getString("xtream_user"), obj.getString("xtream_pass"))
+                        val newProv = XtreamApi.Provider(obj.optString("name", "ZenStream"), obj.optString("xtream_url", ""), obj.optString("xtream_user", ""), obj.optString("xtream_pass", ""))
                         XtreamApi.save(this, newProv)
                         main.post { showTypePicker(newProv) }
                     }
                     403 -> main.post { XtreamApi.clear(this@TvActivity); showBlockedScreen("Abonnement inactif.\nContactez votre administrateur.") }
-                    404 -> main.post { XtreamApi.clear(this@TvActivity); showBlockedScreen("Appareil non trouvé.\nContactez votre administrateur.") }
+                    404 -> {
+                        if (isMacMode) {
+                            runOnUiThread { if (!isDestroyed && !isFinishing) { isBlocked = true; XtreamApi.clear(this@TvActivity); releasePlayer(); root.removeAllViews(); showBlockedScreen("Appareil non trouve.\nContactez votre administrateur.") } }
+                        } else {
+                            val locProv = XtreamApi.provider(this)
+                            main.post { if (locProv != null) showTypePicker(locProv) else showConnectionTypePicker() }
+                        }
+                    }
                     else -> {
                         val prov = XtreamApi.provider(this)
                         main.post { if (prov != null) showTypePicker(prov) else showConnectionTypePicker() }
@@ -374,7 +381,6 @@ class TvActivity : Screen() {
                             val obj = org.json.JSONObject(body)
                             val newProv = XtreamApi.Provider(obj.optString("name", "ZenStream"), obj.getString("xtream_url"), obj.getString("xtream_user"), obj.getString("xtream_pass"))
                             XtreamApi.save(this@TvActivity, newProv)
-                        main.post { showTypePicker(newProv) }
                         } else if (conn.responseCode == 403) {
                             main.post { XtreamApi.clear(this@TvActivity); showBlockedScreen("Abonnement inactif.\nContactez votre administrateur.") }
                         } else if (conn.responseCode == 404) {
@@ -981,3 +987,4 @@ class TvActivity : Screen() {
         SimpleDateFormat("HH:mm", Locale.getDefault()).apply { timeZone = TimeZone.getDefault() }.format(date)
     } catch (_: Exception) { dt.take(5) }
 }
+
